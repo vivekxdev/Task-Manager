@@ -17,10 +17,12 @@ export default function Register() {
 
   const validate = () => {
     const newErrors = {};
-    if (!name.trim()) newErrors.name = 'Name is required';
-    else if (name.length > 50) newErrors.name = 'Name cannot exceed 50 characters';
-    if (!email) newErrors.email = 'Email is required';
-    else if (!/\S+@\S+\.\S+/.test(email)) newErrors.email = 'Email is invalid';
+    const normalizedName = name.trim();
+    const normalizedEmail = email.trim();
+    if (!normalizedName) newErrors.name = 'Name is required';
+    else if (normalizedName.length > 50) newErrors.name = 'Name cannot exceed 50 characters';
+    if (!normalizedEmail) newErrors.email = 'Email is required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) newErrors.email = 'Email is invalid';
     if (!password) newErrors.password = 'Password is required';
     else if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
     if (password !== confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
@@ -33,7 +35,7 @@ export default function Register() {
     if (!validate()) return;
 
     try {
-      await dispatch(register({ name, email, password })).unwrap();
+      await dispatch(register({ name: name.trim(), email: email.trim().toLowerCase(), password })).unwrap();
       toast.success('Account created successfully!');
       navigate('/dashboard');
     } catch (err) {

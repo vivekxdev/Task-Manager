@@ -15,8 +15,8 @@ export default function Login() {
 
   const validate = () => {
     const newErrors = {};
-    if (!email) newErrors.email = 'Email is required';
-    else if (!/\S+@\S+\.\S+/.test(email)) newErrors.email = 'Email is invalid';
+    if (!email.trim()) newErrors.email = 'Email is required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) newErrors.email = 'Email is invalid';
     if (!password) newErrors.password = 'Password is required';
     else if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
     setErrors(newErrors);
@@ -28,7 +28,7 @@ export default function Login() {
     if (!validate()) return;
 
     try {
-      await dispatch(login({ email, password })).unwrap();
+      await dispatch(login({ email: email.trim().toLowerCase(), password })).unwrap();
       toast.success('Welcome back!');
       navigate('/dashboard');
     } catch (err) {

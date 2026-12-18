@@ -1,12 +1,25 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '../services/api';
 
+const getRequestError = (error) => {
+  const message = error?.response?.data?.message;
+  if (typeof message === 'string') {
+    return { message };
+  }
+
+  if (!error?.response) {
+    return { message: 'Unable to reach the server. Please try again.' };
+  }
+
+  return { message: `Request failed with status ${error.response.status}. Please try again.` };
+};
+
 export const register = createAsyncThunk('auth/register', async (userData, { rejectWithValue }) => {
   try {
     const response = await api.post('/auth/register', userData);
     return response.data;
   } catch (error) {
-    return rejectWithValue(error.response.data);
+    return rejectWithValue(getRequestError(error));
   }
 });
 
@@ -15,7 +28,7 @@ export const login = createAsyncThunk('auth/login', async (userData, { rejectWit
     const response = await api.post('/auth/login', userData);
     return response.data;
   } catch (error) {
-    return rejectWithValue(error.response.data);
+    return rejectWithValue(getRequestError(error));
   }
 });
 
@@ -24,7 +37,7 @@ export const logout = createAsyncThunk('auth/logout', async (_, { rejectWithValu
     const response = await api.get('/auth/logout');
     return response.data;
   } catch (error) {
-    return rejectWithValue(error.response.data);
+    return rejectWithValue(getRequestError(error));
   }
 });
 
@@ -33,7 +46,7 @@ export const getMe = createAsyncThunk('auth/getMe', async (_, { rejectWithValue 
     const response = await api.get('/auth/me');
     return response.data;
   } catch (error) {
-    return rejectWithValue(error.response.data);
+    return rejectWithValue(getRequestError(error));
   }
 });
 

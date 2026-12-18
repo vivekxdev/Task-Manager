@@ -10,7 +10,7 @@ import taskRoutes from './routes/taskRoutes.js';
 
 dotenv.config();
 
-connectDB();
+await connectDB();
 
 const app = express();
 
