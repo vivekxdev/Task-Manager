@@ -2,6 +2,7 @@ import WorkspaceInvitation from '../models/WorkspaceInvitation.js';
 import WorkspaceMembership from '../models/WorkspaceMembership.js';
 import Workspace from '../models/Workspace.js';
 import User from '../models/User.js';
+import { createNotification } from '../services/notificationService.js';
 
 const formatInvitation = (inv) => ({
   id: inv._id.toString(),
@@ -86,6 +87,17 @@ export const createInvitation = async (req, res, next) => {
     });
 
     await invitation.populate('invitedBy', 'name email');
+
+    if (existingUser) {
+      await createNotification({
+        userId: existingUser._id,
+        workspaceId: req.workspace._id,
+        type: 'invitation_received',
+        title: 'Workspace invitation',
+        message: `${req.user.name} invited you to join "${req.workspace.name}" as ${role}.`,
+        link: '/invitations'
+      });
+    }
 
     return res.status(201).json({
       success: true,

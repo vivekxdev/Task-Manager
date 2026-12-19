@@ -4,6 +4,8 @@ import Project from '../models/Project.js';
 import Workspace from '../models/Workspace.js';
 import WorkspaceMembership from '../models/WorkspaceMembership.js';
 import { logTaskActivity } from '../services/activityService.js';
+import { createNotification } from '../services/notificationService.js';
+import { emitWorkspaceEvent } from '../realtime/socketServer.js';
 import {
   DEFAULT_TASK_LIMIT,
   DEFAULT_TASK_PAGE,
@@ -321,6 +323,19 @@ export const createTask = async (req, res, next) => {
       action: 'created',
       details: `Created task "${task.title}"`
     });
+    if (task.workspace) {
+      emitWorkspaceEvent(task.workspace, 'task:created', { task });
+    }
+    if (task.assignee && task.assignee.toString() !== req.user.id) {
+      await createNotification({
+        userId: task.assignee,
+        workspaceId: task.workspace,
+        type: 'task_assigned',
+        title: 'Task assigned to you',
+        message: `${req.user.name} assigned "${task.title}" to you.`,
+        link: `/tasks/${task._id}`
+      });
+    }
     return res.status(201).json({ success: true, data: task });
   } catch (error) {
     return next(error);
@@ -480,6 +495,34 @@ export const updateTask = async (req, res, next) => {
       });
     }
 
+    if (task.workspace) {
+      emitWorkspaceEvent(task.workspace, 'task:updated', { task });
+    }
+    if (task.assignee && task.assignee.toString() !== previousAssignee && task.assignee.toString() !== req.user.id) {
+      await createNotification({
+        userId: task.assignee,
+        workspaceId: task.workspace,
+        type: 'task_assigned',
+        title: 'Task assigned to you',
+        message: `${req.user.name} assigned "${task.title}" to you.`,
+        link: `/tasks/${task._id}`
+      });
+    } else if (
+      payload.status &&
+      payload.status !== previousStatus &&
+      task.assignee &&
+      task.assignee.toString() !== req.user.id
+    ) {
+      await createNotification({
+        userId: task.assignee,
+        workspaceId: task.workspace,
+        type: 'task_updated',
+        title: 'Task status updated',
+        message: `"${task.title}" moved from ${previousStatus} to ${payload.status}.`,
+        link: `/tasks/${task._id}`
+      });
+    }
+
     return res.status(200).json({ success: true, data: task });
   } catch (error) {
     return next(error);
@@ -496,6 +539,9 @@ export const deleteTask = async (req, res, next) => {
     }
 
     await Task.findByIdAndDelete(result.task._id);
+    if (result.task.workspace) {
+      emitWorkspaceEvent(result.task.workspace, 'task:deleted', { taskId: result.task._id.toString() });
+    }
     return res.status(200).json({ success: true, message: 'Task deleted successfully' });
   } catch (error) {
     return next(error);

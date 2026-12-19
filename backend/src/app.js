@@ -13,6 +13,7 @@ import { createAuthRoutes } from './routes/authRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
 import workspaceRoutes from './routes/workspaceRoutes.js';
 import invitationRoutes from './routes/invitationRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 
 export const createApp = ({ rateLimits } = {}) => {
   const app = express();
@@ -39,6 +40,7 @@ export const createApp = ({ rateLimits } = {}) => {
   app.use('/api/tasks', apiLimiter, taskRoutes);
   app.use('/api/workspaces', apiLimiter, workspaceRoutes);
   app.use('/api/invitations', apiLimiter, invitationRoutes);
+  app.use('/api/notifications', apiLimiter, notificationRoutes);
 
   app.get('/api/health', (req, res) => {
     res.json({ success: true, message: 'Server is running' });

@@ -6,13 +6,15 @@ import authReducer from '../store/authSlice';
 import taskReducer from '../store/taskSlice';
 import workspaceReducer from '../store/workspaceSlice';
 import projectReducer from '../store/projectSlice';
+import notificationReducer from '../store/notificationSlice';
 
 export const createTestStore = (preloadedState) => configureStore({
   reducer: {
     auth: authReducer,
     tasks: taskReducer,
     workspaces: workspaceReducer,
-    projects: projectReducer
+    projects: projectReducer,
+    notifications: notificationReducer
   },
   preloadedState
 });

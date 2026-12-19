@@ -10,7 +10,8 @@ import {
   FolderIcon,
   UserGroupIcon,
   EnvelopeIcon,
-  BuildingOffice2Icon
+  BuildingOffice2Icon,
+  BellIcon
 } from '@heroicons/react/24/outline';
 import { useState, useRef, useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
@@ -21,6 +22,14 @@ import {
   fetchWorkspaces,
   setActiveWorkspace
 } from '../store/workspaceSlice';
+import {
+  clearNotifications,
+  fetchNotifications,
+  notificationReceived,
+  setOnlineUsers,
+  setSocketConnected
+} from '../store/notificationSlice';
+import { connectSocket, disconnectSocket, joinWorkspaceRoom, leaveWorkspaceRoom } from '../services/socket';
 import toast from 'react-hot-toast';
 
 export default function Layout() {
@@ -31,18 +40,44 @@ export default function Layout() {
   const dispatch = useAppDispatch();
   const { user, isAuthenticated } = useAppSelector(state => state.auth);
   const { workspaces, activeWorkspaceId, myInvitations } = useAppSelector(state => state.workspaces);
+  const { unreadCount, connected } = useAppSelector(state => state.notifications);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      dispatch(fetchWorkspaces());
-      dispatch(fetchMyInvitations());
-    }
+    if (!isAuthenticated) return undefined;
+    dispatch(fetchWorkspaces());
+    dispatch(fetchMyInvitations());
+    dispatch(fetchNotifications());
+
+    if (import.meta.env.MODE === 'test') return undefined;
+
+    connectSocket({
+      onConnect: () => dispatch(setSocketConnected(true)),
+      onDisconnect: () => dispatch(setSocketConnected(false)),
+      onNotification: (payload) => {
+        dispatch(notificationReceived(payload));
+        if (payload?.title) toast(payload.title);
+      },
+      onPresence: (payload) => dispatch(setOnlineUsers(payload?.onlineUserIds || []))
+    });
+
+    return () => {
+      disconnectSocket();
+      dispatch(setSocketConnected(false));
+    };
   }, [dispatch, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !activeWorkspaceId || import.meta.env.MODE === 'test') return undefined;
+    joinWorkspaceRoom(activeWorkspaceId);
+    return () => leaveWorkspaceRoom(activeWorkspaceId);
+  }, [isAuthenticated, activeWorkspaceId]);
 
   const handleLogout = async () => {
     try {
       await dispatch(logout()).unwrap();
+      disconnectSocket();
       dispatch(clearWorkspaceState());
+      dispatch(clearNotifications());
       toast.success('Logged out successfully');
       navigate('/login');
     } catch {
@@ -143,6 +178,22 @@ export default function Layout() {
                   ))}
                 </select>
               )}
+              <NavLink
+                to="/notifications"
+                aria-label={`Notifications (${unreadCount} unread)`}
+                className="relative btn-ghost btn-icon-sm text-neutral-600 hover:text-neutral-900"
+              >
+                <BellIcon className="w-5 h-5" aria-hidden="true" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-danger-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+                <span
+                  title={connected ? 'Real-time connected' : 'Real-time disconnected'}
+                  className={`absolute bottom-0 right-0 w-2 h-2 rounded-full border border-white ${connected ? 'bg-success-500' : 'bg-neutral-400'}`}
+                />
+              </NavLink>
               <div className="hidden sm:flex sm:items-center sm:space-x-3" ref={userMenuRef}>
                 <span className="text-sm font-medium text-neutral-700 hidden lg:inline-block">
                   {user?.name}

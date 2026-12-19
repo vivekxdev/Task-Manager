@@ -3,6 +3,8 @@ import TaskComment from '../models/TaskComment.js';
 import TaskActivity from '../models/TaskActivity.js';
 import { findAuthorizedTask } from './taskController.js';
 import { logTaskActivity } from '../services/activityService.js';
+import { createNotification } from '../services/notificationService.js';
+import { emitWorkspaceEvent } from '../realtime/socketServer.js';
 import { createUploadSignature, isAllowedAttachmentUrl } from '../services/cloudinaryService.js';
 
 export const listSubtasks = async (req, res, next) => {
@@ -69,20 +71,39 @@ export const addComment = async (req, res, next) => {
       details: `${req.user.name} commented on this task`
     });
 
+    const payload = {
+      id: comment._id.toString(),
+      task: comment.task.toString(),
+      content: comment.content,
+      author: {
+        id: comment.author._id.toString(),
+        name: comment.author.name,
+        email: comment.author.email
+      },
+      createdAt: comment.createdAt,
+      updatedAt: comment.updatedAt
+    };
+
+    if (auth.task.workspace) {
+      emitWorkspaceEvent(auth.task.workspace, 'comment:created', { taskId: auth.task._id.toString(), comment: payload });
+    }
+
+    const recipients = new Set([auth.task.user?.toString(), auth.task.assignee?.toString()].filter(Boolean));
+    recipients.delete(req.user.id);
+    for (const recipientId of recipients) {
+      await createNotification({
+        userId: recipientId,
+        workspaceId: auth.task.workspace,
+        type: 'comment_added',
+        title: 'New comment on task',
+        message: `${req.user.name} commented on "${auth.task.title}".`,
+        link: `/tasks/${auth.task._id}`
+      });
+    }
+
     return res.status(201).json({
       success: true,
-      data: {
-        id: comment._id.toString(),
-        task: comment.task.toString(),
-        content: comment.content,
-        author: {
-          id: comment.author._id.toString(),
-          name: comment.author.name,
-          email: comment.author.email
-        },
-        createdAt: comment.createdAt,
-        updatedAt: comment.updatedAt
-      }
+      data: payload
     });
   } catch (error) {
     return next(error);

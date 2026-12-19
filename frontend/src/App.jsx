@@ -15,6 +15,7 @@ import Projects from './pages/Projects';
 import ProjectDetails from './pages/ProjectDetails';
 import Team from './pages/Team';
 import Invitations from './pages/Invitations';
+import Notifications from './pages/Notifications';
 import LoadingSpinner from './components/LoadingSpinner';
 
 function PrivateRoute({ children }) {
@@ -89,6 +90,7 @@ function App() {
           <Route path="/projects/:projectId" element={<ProjectDetails />} />
           <Route path="/team" element={<Team />} />
           <Route path="/invitations" element={<Invitations />} />
+          <Route path="/notifications" element={<Notifications />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/tasks/new" element={<TaskForm />} />
           <Route path="/tasks/:id" element={<TaskDetails />} />

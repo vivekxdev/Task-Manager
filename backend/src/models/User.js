@@ -30,6 +30,13 @@ const userSchema = new mongoose.Schema({
     ref: 'Workspace',
     default: null
   },
+  notificationPreferences: {
+    inApp: { type: Boolean, default: true },
+    taskAssigned: { type: Boolean, default: true },
+    taskComments: { type: Boolean, default: true },
+    taskStatusChanges: { type: Boolean, default: true },
+    invitations: { type: Boolean, default: true }
+  },
   createdAt: {
     type: Date,
     default: Date.now
