@@ -64,9 +64,9 @@ export default function Layout() {
               <NavLink
                 to="/dashboard"
                 className="flex-shrink-0 text-xl font-bold text-primary-600 hover:text-primary-700 transition-colors"
-                aria-label="TaskManager Home"
+                aria-label="TaskFlow Pro Home"
               >
-                TaskManager
+                TaskFlow Pro
               </NavLink>
 
               <nav className="hidden md:flex md:ml-8 md:items-center md:space-x-0.5" aria-label="Main">
@@ -81,13 +81,16 @@ export default function Layout() {
                           : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                       }`
                     }
-                    aria-current={({ isActive }) => isActive ? 'page' : undefined}
                   >
-                    <item.icon
-                      className={`w-5 h-5 flex-shrink-0 ${({ isActive }) => isActive ? 'text-primary-600' : 'text-neutral-400'}`}
-                      aria-hidden="true"
-                    />
-                    {item.name}
+                    {({ isActive }) => (
+                      <>
+                        <item.icon
+                          className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-primary-600' : 'text-neutral-400'}`}
+                          aria-hidden="true"
+                        />
+                        {item.name}
+                      </>
+                    )}
                   </NavLink>
                 ))}
               </nav>
@@ -185,13 +188,16 @@ export default function Layout() {
                         : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                     }`
                   }
-                  aria-current={({ isActive }) => isActive ? 'page' : undefined}
                 >
-                  <item.icon
-                    className={`w-5 h-5 flex-shrink-0 ${({ isActive }) => isActive ? 'text-primary-600' : 'text-neutral-400'}`}
-                    aria-hidden="true"
-                  />
-                  {item.name}
+                  {({ isActive }) => (
+                    <>
+                      <item.icon
+                        className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-primary-600' : 'text-neutral-400'}`}
+                        aria-hidden="true"
+                      />
+                      {item.name}
+                    </>
+                  )}
                 </NavLink>
               ))}
               <div className="pt-3 border-t border-neutral-200">

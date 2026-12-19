@@ -653,6 +653,98 @@ describe('task API', () => {
     expect(afterStats.body.data.overdueTasks).toBe(0);
   });
 
+  it('filters pending tasks to include both todo and in_progress tasks for the authenticated user', async () => {
+    const owner = await registerUser('pending-owner@example.test');
+    const otherUser = await registerUser('pending-other@example.test');
+    await createTask(owner.cookie, { title: 'Todo task', status: 'todo' });
+    await createTask(owner.cookie, { title: 'Active task', status: 'in_progress' });
+    await createTask(owner.cookie, { title: 'Done task', status: 'completed' });
+    await createTask(otherUser.cookie, { title: 'Other todo task', status: 'todo' });
+
+    const response = await request(app)
+      .get('/api/tasks?status=pending')
+      .set('Cookie', owner.cookie);
+
+    expect(response.status).toBe(200);
+    expect(response.body.total).toBe(2);
+    expect(response.body.data.map((task) => task.title).sort()).toEqual(['Active task', 'Todo task']);
+  });
+
+  it('filters overdue tasks and excludes completed, future, and undated tasks', async () => {
+    const owner = await registerUser('overdue-owner@example.test');
+    const otherUser = await registerUser('overdue-other@example.test');
+    const pastDue = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const futureDue = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    await createTask(owner.cookie, { title: 'Overdue todo', status: 'todo', dueDate: pastDue });
+    await createTask(owner.cookie, { title: 'Overdue active', status: 'in_progress', dueDate: pastDue });
+    await createTask(owner.cookie, { title: 'Completed past due', status: 'completed', dueDate: pastDue });
+    await createTask(owner.cookie, { title: 'Future todo', status: 'todo', dueDate: futureDue });
+    await createTask(owner.cookie, { title: 'No due date', status: 'todo' });
+    await createTask(otherUser.cookie, { title: 'Other overdue', status: 'todo', dueDate: pastDue });
+
+    const overdueResponse = await request(app)
+      .get('/api/tasks?overdue=true')
+      .set('Cookie', owner.cookie);
+
+    expect(overdueResponse.status).toBe(200);
+    expect(overdueResponse.body.total).toBe(2);
+    expect(overdueResponse.body.data.map((task) => task.title).sort()).toEqual(['Overdue active', 'Overdue todo']);
+
+    const notOverdueResponse = await request(app)
+      .get('/api/tasks?overdue=false')
+      .set('Cookie', owner.cookie);
+
+    expect(notOverdueResponse.status).toBe(200);
+    expect(notOverdueResponse.body.total).toBe(3);
+    expect(notOverdueResponse.body.data.map((task) => task.title).sort()).toEqual([
+      'Completed past due',
+      'Future todo',
+      'No due date'
+    ]);
+  });
+
+  it('handles overdue filter combined with status and search queries safely', async () => {
+    const owner = await registerUser('overdue-combo@example.test');
+    const pastDue = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const futureDue = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    await createTask(owner.cookie, { title: 'Alpha overdue', status: 'todo', dueDate: pastDue });
+    await createTask(owner.cookie, { title: 'Alpha future', status: 'todo', dueDate: futureDue });
+    await createTask(owner.cookie, { title: 'Alpha done', status: 'completed', dueDate: pastDue });
+
+    const completedOverdue = await request(app)
+      .get('/api/tasks?overdue=true&status=completed')
+      .set('Cookie', owner.cookie);
+    expect(completedOverdue.status).toBe(200);
+    expect(completedOverdue.body.total).toBe(0);
+
+    const pendingOverdue = await request(app)
+      .get('/api/tasks?overdue=true&status=pending')
+      .set('Cookie', owner.cookie);
+    expect(pendingOverdue.status).toBe(200);
+    expect(pendingOverdue.body.data.map((task) => task.title)).toEqual(['Alpha overdue']);
+
+    const searchNotOverdue = await request(app)
+      .get('/api/tasks?overdue=false&search=Alpha')
+      .set('Cookie', owner.cookie);
+    expect(searchNotOverdue.status).toBe(200);
+    expect(searchNotOverdue.body.data.map((task) => task.title).sort()).toEqual(['Alpha done', 'Alpha future']);
+  });
+
+  it('rejects invalid overdue query values', async () => {
+    const { cookie } = await registerUser('bad-overdue@example.test');
+
+    const response = await request(app)
+      .get('/api/tasks?overdue=maybe')
+      .set('Cookie', cookie);
+
+    expect(response.status).toBe(400);
+    expect(response.body.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ field: 'query.overdue' })
+    ]));
+  });
+
   it('counts dashboard tasks and priorities for only the authenticated user', async () => {
     const user = await registerUser('dashboard-counts@example.test');
     const otherUser = await registerUser('dashboard-other@example.test');

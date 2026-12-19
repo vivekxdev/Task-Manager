@@ -41,7 +41,7 @@ export default function Login() {
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
           <Link to="/" className="inline-block">
-            <h1 className="text-3xl font-bold text-primary-600">TaskManager</h1>
+            <h1 className="text-3xl font-bold text-primary-600">TaskFlow Pro</h1>
           </Link>
           <h2 className="mt-6 text-2xl font-bold text-neutral-900">Sign in to your account</h2>
           <p className="mt-2 text-sm text-neutral-600">

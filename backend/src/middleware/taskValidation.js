@@ -97,12 +97,16 @@ export const listTasksValidation = [
     .trim(),
   query('status')
     .optional()
-    .isIn(['todo', 'in_progress', 'completed'])
+    .isIn(['todo', 'in_progress', 'completed', 'pending'])
     .withMessage('status is invalid'),
   query('priority')
     .optional()
     .isIn(['low', 'medium', 'high', 'urgent'])
     .withMessage('priority is invalid'),
+  query('overdue')
+    .optional()
+    .isIn(['true', 'false'])
+    .withMessage('overdue must be true or false'),
   query('sortBy')
     .optional()
     .isIn(sortableTaskFields)

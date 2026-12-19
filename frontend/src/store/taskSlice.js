@@ -150,6 +150,7 @@ const initialState = {
     search: '',
     status: '',
     priority: '',
+    overdue: '',
     sortBy: 'createdAt',
     sortOrder: 'desc'
   },

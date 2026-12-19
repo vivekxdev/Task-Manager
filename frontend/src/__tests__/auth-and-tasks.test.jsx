@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { StrictMode } from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import api from '../services/api';
@@ -11,6 +11,7 @@ import Tasks from '../pages/Tasks';
 import TaskForm from '../pages/TaskForm';
 import Dashboard from '../pages/Dashboard';
 import TaskCard from '../components/TaskCard';
+import Layout from '../components/Layout';
 import { createTestStore, renderWithProviders } from '../test/testUtils';
 
 vi.mock('../services/api', () => ({
@@ -519,11 +520,10 @@ describe('task UI', () => {
     );
 
     expect(await screen.findByText('Priority Distribution')).toBeInTheDocument();
-    expect(screen.getByText('Urgent')).toBeInTheDocument();
-    expect(screen.getByText('1 (10%)')).toBeInTheDocument();
-    expect(screen.getByText('2 (20%)')).toBeInTheDocument();
-
     const prioritySection = screen.getByRole('region', { name: 'Priority distribution' });
+    expect(within(prioritySection).getByText('Urgent')).toBeInTheDocument();
+    expect(within(prioritySection).getByText('1 (10%)')).toBeInTheDocument();
+    expect(within(prioritySection).getByText('2 (20%)')).toBeInTheDocument();
     expect(prioritySection.querySelector('[style*="background-color: rgb(127, 29, 29)"]')).toBeInTheDocument();
     expect(prioritySection.querySelector('[style*="background-color: rgb(220, 38, 38)"]')).toBeInTheDocument();
     expect(prioritySection.querySelector('[style*="background-color: rgb(217, 119, 6)"]')).toBeInTheDocument();
@@ -786,5 +786,145 @@ describe('task UI', () => {
       expect(screen.getByDisplayValue('Fresh task 2')).toBeInTheDocument();
       expect(screen.queryByDisplayValue('Stale task 1')).not.toBeInTheDocument();
     });
+  });
+
+  it('keeps task filter controls accessible on desktop and toggles them on mobile', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue({
+      data: {
+        success: true,
+        total: 0,
+        pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+        data: []
+      }
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/tasks" element={<Tasks />} />
+      </Routes>,
+      { route: '/tasks' }
+    );
+
+    const searchInput = await screen.findByLabelText('Search tasks');
+    expect(searchInput).toHaveClass('pl-10', 'pr-10');
+
+    const filtersPanel = document.getElementById('task-filters-panel');
+    expect(filtersPanel).toHaveClass('hidden', 'sm:block');
+    expect(filtersPanel).not.toHaveClass('sm:hidden');
+
+    const toggleButton = screen.getByRole('button', { name: 'Filters' });
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggleButton);
+    expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
+    expect(filtersPanel).toHaveClass('block', 'sm:block');
+  });
+
+  it('sends overdue query parameter from the URL and clears it', async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue({
+      data: {
+        success: true,
+        total: 1,
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+        data: [testTask]
+      }
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/tasks" element={<Tasks />} />
+      </Routes>,
+      { route: '/tasks?overdue=true' }
+    );
+
+    expect(await screen.findByLabelText('Due')).toHaveValue('true');
+    await waitFor(() => {
+      expect(api.get).toHaveBeenLastCalledWith('/tasks', {
+        params: expect.objectContaining({ overdue: 'true', page: '1' })
+      });
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Due')).toHaveValue('');
+      expect(api.get).toHaveBeenLastCalledWith('/tasks', {
+        params: expect.objectContaining({ overdue: undefined, page: '1' })
+      });
+    });
+  });
+
+  it('links dashboard Pending, Overdue, and Urgent cards accurately using backend stats', async () => {
+    api.get.mockResolvedValueOnce({
+      data: {
+        data: {
+          totalTasks: 10,
+          todoTasks: 2,
+          inProgressTasks: 3,
+          completedTasks: 5,
+          pendingTasks: 5,
+          lowPriorityTasks: 2,
+          mediumPriorityTasks: 3,
+          highPriorityTasks: 4,
+          urgentPriorityTasks: 1,
+          overdueTasks: 2,
+          recentTasks: []
+        }
+      }
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/dashboard" element={<Dashboard />} />
+      </Routes>,
+      { route: '/dashboard', store: createAuthenticatedTestStore() }
+    );
+
+    expect(await screen.findByRole('link', { name: /Pending\s*5/ })).toHaveAttribute(
+      'href',
+      '/tasks?status=pending'
+    );
+    expect(screen.getByRole('link', { name: /Overdue\s*2/ })).toHaveAttribute(
+      'href',
+      '/tasks?overdue=true'
+    );
+    expect(screen.getByRole('link', { name: /Urgent\s*1/ })).toHaveAttribute(
+      'href',
+      '/tasks?priority=urgent'
+    );
+  });
+
+  it('renders desktop and mobile navigation with valid aria-current and active icon classes', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/dashboard" element={<p>Dashboard view</p>} />
+          <Route path="/tasks" element={<p>Tasks view</p>} />
+          <Route path="/profile" element={<p>Profile view</p>} />
+        </Route>
+      </Routes>,
+      { route: '/dashboard', store: createAuthenticatedTestStore() }
+    );
+
+    const dashboardLink = screen.getByRole('link', { name: 'Dashboard' });
+    const tasksLink = screen.getByRole('link', { name: 'Tasks' });
+    expect(dashboardLink).toHaveAttribute('aria-current', 'page');
+    expect(tasksLink).not.toHaveAttribute('aria-current');
+
+    const dashboardIcon = dashboardLink.querySelector('svg');
+    const tasksIcon = tasksLink.querySelector('svg');
+    expect(dashboardIcon?.getAttribute('class')).toContain('text-primary-600');
+    expect(dashboardIcon?.getAttribute('class')).not.toContain('=>');
+    expect(tasksIcon?.getAttribute('class')).toContain('text-neutral-400');
+    expect(tasksIcon?.getAttribute('class')).not.toContain('=>');
+
+    await user.click(screen.getByRole('button', { name: 'Open menu' }));
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    const mobileDashboardLink = mobileNav.querySelector('a[href="/dashboard"]');
+    expect(mobileDashboardLink).toHaveAttribute('aria-current', 'page');
+    expect(mobileDashboardLink?.querySelector('svg')?.getAttribute('class')).toContain('text-primary-600');
+    expect(mobileDashboardLink?.querySelector('svg')?.getAttribute('class')).not.toContain('=>');
   });
 });

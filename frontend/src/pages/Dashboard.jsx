@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { fetchDashboardStats } from '../store/taskSlice';
-import { PlusIcon, ClipboardDocumentListIcon, ArrowPathIcon, CheckCircleIcon, ExclamationTriangleIcon, CalendarIcon, ChartBarIcon, FlagIcon, ClockIcon, ArrowTrendingUpIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, ClipboardDocumentListIcon, ArrowPathIcon, CheckCircleIcon, ExclamationCircleIcon, ExclamationTriangleIcon, CalendarIcon, ChartBarIcon, FlagIcon, ClockIcon, ArrowTrendingUpIcon } from '@heroicons/react/24/outline';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { format } from 'date-fns';
 
@@ -82,7 +82,7 @@ export default function Dashboard() {
       icon: ClockIcon,
       color: 'bg-warning-100 text-warning-600',
       iconColor: 'text-warning-600',
-      href: '/tasks?status=todo',
+      href: '/tasks?status=pending',
       trend: null
     },
     {
@@ -104,6 +104,15 @@ export default function Dashboard() {
       trend: completionRate > 0 ? `${completionRate}%` : null
     },
     {
+      name: 'Urgent',
+      value: urgentPriorityTasks,
+      icon: ExclamationCircleIcon,
+      color: 'bg-danger-900 text-white',
+      iconColor: 'text-white',
+      href: '/tasks?priority=urgent',
+      trend: urgentPriorityTasks > 0 ? 'Immediate action' : null
+    },
+    {
       name: 'High Priority',
       value: highPriorityTasks,
       icon: ExclamationTriangleIcon,
@@ -118,7 +127,7 @@ export default function Dashboard() {
       icon: ClockIcon,
       color: 'bg-warning-100 text-warning-600',
       iconColor: 'text-warning-600',
-      href: '/tasks',
+      href: '/tasks?overdue=true',
       trend: overdueTasks > 0 ? 'Take action' : null
     }
   ];
@@ -154,7 +163,7 @@ export default function Dashboard() {
       </header>
 
       <section aria-label="Statistics">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {stats.map((stat) => (
             <Link
               key={stat.name}

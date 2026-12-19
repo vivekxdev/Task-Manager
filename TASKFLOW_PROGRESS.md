@@ -2,9 +2,9 @@
 
 > **Last Audited:** 2026-12-19
 >
-> **Git Branch:** `main` (HEAD: `b85f0803`, up to date with `origin/main`)
+> **Git Branch:** `main` (HEAD: `247b2449`, pushed to `origin/main`)
 >
-> **Status:** P0.1–P0.4 complete (verified by tests and build; committing baseline)
+> **Status:** P0.1–P0.4 committed (`247b2449`); P0.5 complete (uncommitted, awaiting review/approval)
 
 ---
 
@@ -79,7 +79,7 @@ Task Manager/
 │   │       └── taskFields.js         # Constants, allowlists, pickEditableTaskFields()
 │   ├── tests/
 │   │   ├── setup.js                  # Isolated mongodb-memory-server test lifecycle
-│   │   └── api.test.js               # 61 backend API integration tests
+│   │   └── api.test.js               # 65 backend API integration tests
 │   ├── .env.example                  # Documented env vars (no secrets)
 │   └── vitest.config.js
 └── frontend/
@@ -110,7 +110,7 @@ Task Manager/
     │   │   ├── setup.js              # jest-dom, cleanup, localStorage clear, resetAllMocks
     │   │   └── testUtils.jsx         # createTestStore, renderWithProviders
     │   └── __tests__/
-    │       └── auth-and-tasks.test.jsx # 25 frontend component/integration tests
+    │       └── auth-and-tasks.test.jsx # 29 frontend component/integration tests
     ├── vercel.json                   # /api proxy rewrite & SPA fallback
     ├── vite.config.js                # Dev proxy /api -> http://localhost:5000
     └── vitest.config.js
@@ -131,10 +131,11 @@ Task Manager/
 
 | Milestone | Status | Verification Summary |
 |-----------|--------|----------------------|
-| **P0.1 — Testing infrastructure & baseline tests** | **Complete (uncommitted)** | `app.js` factory extracted; Vitest, Supertest, `mongodb-memory-server` (7.0.14), React Testing Library, and jsdom configured. Backend: 61/61 passing. Frontend: 25/25 passing. |
-| **P0.2 — Task ownership, authorization & input validation** | **Complete (uncommitted)** | Ownership-scoped queries (`404` on other users' tasks), `400` on invalid Mongo IDs, `pickEditableTaskFields` allowlist preventing `user` mutation, `express-validator` on all task routes, literal regex escaping, search max 100 chars, safe-integer pagination (`limit <= 100`), sort allowlist, strict ISO-8601 `dueDate` (including `null` clearing). Stale `priority: 'urgent'` test fixed; invalid priority rejection explicitly verified. |
-| **P0.3 — Authentication & cookie-based session security** | **Complete (uncommitted)** | Cookie-only auth (Bearer & `localStorage` removed), `SameSite`/`Secure`/`Path=/`/capped-expiry cookie options, `POST /api/auth/logout`, strict `Origin` CSRF middleware, credentialed CORS allowlist, `authValidation.js`, duplicate email `409`, deleted-user `401` + clearCookie, DB error returns `500`, `toSafeUser`, frontend `sessionStatus` machine with StrictMode deduplication and `taskflow:auth-expired` event, `.env.example`, updated `.gitignore` & `README.md`. All related tests pass. |
-| **P0.4 — Task and dashboard fixes** | **Complete (uncommitted)** | All 7 core P0.4 requirements implemented and verified with regression tests. See Section 5. |
+| **P0.1 — Testing infrastructure & baseline tests** | **Committed (`247b2449`)** | `app.js` factory extracted; Vitest, Supertest, `mongodb-memory-server` (7.0.14), React Testing Library, and jsdom configured. Backend: 65/65 passing. Frontend: 29/29 passing. |
+| **P0.2 — Task ownership, authorization & input validation** | **Committed (`247b2449`)** | Ownership-scoped queries (`404` on other users' tasks), `400` on invalid Mongo IDs, `pickEditableTaskFields` allowlist preventing `user` mutation, `express-validator` on all task routes, literal regex escaping, search max 100 chars, safe-integer pagination (`limit <= 100`), sort allowlist, strict ISO-8601 `dueDate` (including `null` clearing), plus `pending` and `overdue` query filters added in P0.5. |
+| **P0.3 — Authentication & cookie-based session security** | **Committed (`247b2449`)** | Cookie-only auth (Bearer & `localStorage` removed), `SameSite`/`Secure`/`Path=/`/capped-expiry cookie options, `POST /api/auth/logout`, strict `Origin` CSRF middleware, credentialed CORS allowlist, `authValidation.js`, duplicate email `409`, deleted-user `401` + clearCookie, DB error returns `500`, `toSafeUser`, frontend `sessionStatus` machine with StrictMode deduplication and `taskflow:auth-expired` event, `.env.example`, updated `.gitignore` & `README.md`. |
+| **P0.4 — Task and dashboard fixes** | **Committed (`247b2449`)** | All 7 core P0.4 requirements implemented and verified with regression tests. |
+| **P0.5 — UI/UX improvements & repository cleanup** | **Complete (uncommitted, awaiting approval)** | Fixed desktop filter visibility, search input `pr-10`, `Layout.jsx` `NavLink` props, Dashboard `Pending`/`Overdue` links & `Urgent` stat card, backend `status=pending` & `overdue=true/false` filters, TaskFlow Pro favicon/branding, `.gitattributes`, expanded `.gitignore`, and untracked 19,150 generated files (`node_modules/` & `frontend/dist/`) via `git rm -r --cached` while preserving all local files. |
 
 ---
 
@@ -164,11 +165,10 @@ All checks were run read-only without modifying application code.
 
 | Check | Result | Details |
 |-------|--------|---------|
-| Backend tests (`npm --prefix backend test`) | **PASS** | `Test Files: 1 passed (1)`, `Tests: 61 passed (61)` in `12.11s` (uses isolated `mongodb-memory-server` 7.0.14; intentional stderr stack trace from mocked DB failure test). |
-| Frontend tests (`npm --prefix frontend test`) | **PASS** | `Test Files: 1 passed (1)`, `Tests: 25 passed (25)` in `12.59s` (2 React Router v7 future-flag warnings). |
-| Frontend production build (`npm --prefix frontend run build`) | **PASS** | `770 modules transformed`, built in `5.12s` (`dist/index.html` 0.46 kB, `dist/assets/index-BJL_Xr9l.css` 51.33 kB, `dist/assets/index-B-XL9QxT.js` 349.65 kB). |
-| Backend & config JS syntax (`node --check`) | **PASS** | Verified in prior audit (19/19 backend JS + 4/4 frontend config JS passed; no backend source files changed in P0.4 completion). |
-| `git diff --check` | **PASS** | Exit code `0` (only LF→CRLF line-ending warnings). |
+| Backend tests (`npm --prefix backend test`) | **PASS** | `Test Files: 1 passed (1)`, `Tests: 65 passed (65)` in `14.72s` (isolated `mongodb-memory-server` 7.0.14; intentional stderr stack trace from mocked DB failure test). |
+| Frontend tests (`npm --prefix frontend test`) | **PASS** | `Test Files: 1 passed (1)`, `Tests: 29 passed (29)` in `11.98s` (2 React Router v7 future-flag warnings). |
+| Frontend production build (`npm --prefix frontend run build`) | **PASS** | `770 modules transformed`, built in `6.12s` (`dist/index.html` 0.46 kB, `dist/assets/index-DPAy2WpV.css` 51.55 kB, `dist/assets/index-1-RES8nB.js` 350.83 kB, `dist/favicon.svg` copied). |
+| `git diff --check` | **PASS** | Exit code `0` (LF/CRLF transition notices only until `.gitattributes` is committed). |
 | Live MongoDB / Render / Vercel runtime | **NOT TESTED** | Backend tests use in-memory MongoDB only. |
 
 ---
@@ -200,17 +200,13 @@ All checks were run read-only without modifying application code.
 
 ## 8. Known Bugs, Technical Risks & Debt
 
-### Functional / UI Bugs (Deferred to P0.5+)
-1. **Desktop filter panel permanently hidden (`frontend/src/pages/Tasks.jsx:181,194`, pre-existing):** Filter panel uses `${showFilters ? '' : 'sm:hidden'}` while the toggle button is `sm:hidden`, leaving Status/Priority/Sort/Order filters unreachable on `>=640px` viewports.
-2. **Broken `NavLink` props (`frontend/src/components/Layout.jsx:84,87,188,191`, pre-existing):** Passes an arrow function to `aria-current` and interpolates an arrow function into the icon `className` template literal string.
-3. **Dashboard stat card links (`frontend/src/pages/Dashboard.jsx:85,121`):** `Pending` card links to `/tasks?status=todo` (omits `in_progress`); `Overdue` card links to `/tasks` with no overdue filter. No `Urgent` stat card exists.
-4. **Redux list consistency (`taskSlice.js`):** `createTask.fulfilled` unshifts regardless of active filters/sort/limit; `deleteTask.fulfilled` shrinks the current page by 1 without refetching; mutations do not refresh/invalidate `dashboardStats`; `mutationLoading` is global rather than scoped per action/task.
-5. **Tasks UX & sort-default mismatch (`Tasks.jsx:103,159,161-176,326`):** Clear-search `X` overlaps long text (missing `pr-10`); `Tasks.jsx` defaults `createdAt`/`dueDate` to `desc` while backend defaults all `sortBy` requests without `sortOrder` to `asc`; brief `"Loading tasks"` empty-state flash when `listStatus === 'idle'`.
-6. **Missing favicon:** `frontend/index.html` references `/vite.svg`, but `frontend/public/` is empty.
+### Functional / UI Bugs (Deferred to P0.6+)
+1. **Redux list consistency (`taskSlice.js`):** `createTask.fulfilled` unshifts regardless of active filters/sort/limit; `deleteTask.fulfilled` shrinks the current page by 1 without refetching; mutations do not refresh/invalidate `dashboardStats`; `mutationLoading` is global rather than scoped per action/task.
+2. **Tasks sort-default mismatch & initial flash (`Tasks.jsx:103,326`):** `Tasks.jsx` defaults `createdAt`/`dueDate` to `desc` while backend defaults all `sortBy` requests without `sortOrder` to `asc`; brief `"Loading tasks"` empty-state flash when `listStatus === 'idle'`.
+3. **Profile placeholders:** `Change Password` and `View Sessions` buttons in `Profile.jsx` are disabled placeholders.
 
-### Security, Code Quality & Repository Risks
-1. **Tracked `node_modules/` (19,147 files) and `frontend/dist/` (3 files)** inflate diffs and risk accidental commits despite `.gitignore`.
-2. **Missing security hardening (future milestone):** No `helmet`, no rate limiting on `/api/auth/login` or `/api/auth/register`, no startup validation that `JWT_SECRET` is configured and strong, no 404 JSON fallback route, and `errorHandler.js` exposes raw `err.message` on `500` errors.
+### Repository & Security Risks (Remaining for P0.6+)
+1. **Missing security hardening:** No `helmet`, no rate limiting on `/api/auth/login` or `/api/auth/register`, no startup validation that `JWT_SECRET` is configured and strong, no 404 JSON fallback route, and `errorHandler.js` exposes raw `err.message` on `500` errors.
 3. **Dead/broken `authorize(...roles)` helper (`backend/src/middleware/auth.js:56-63`):** References `req.user.role`, which does not exist on the `User` model.
 4. **No MongoDB indexes on `Task`** (`user`, `createdAt`, `status`, `priority`, `dueDate`).
 5. **No ESLint / Prettier / `.gitattributes`:** LF→CRLF warnings across 23 files; no automated lint/format check.

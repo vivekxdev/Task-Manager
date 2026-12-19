@@ -15,6 +15,7 @@ export const getTasks = async (req, res, next) => {
       search,
       status,
       priority,
+      overdue,
       sortBy,
       sortOrder,
       page = DEFAULT_TASK_PAGE,
@@ -32,12 +33,38 @@ export const getTasks = async (req, res, next) => {
       ];
     }
 
-    if (status) {
+    if (status === 'pending') {
+      query.status = { $in: ['todo', 'in_progress'] };
+    } else if (status) {
       query.status = status;
     }
 
     if (priority) {
       query.priority = priority;
+    }
+
+    if (overdue === 'true') {
+      const now = new Date();
+      if (query.status === 'completed') {
+        query._id = { $in: [] };
+      } else {
+        query.dueDate = { $ne: null, $lt: now };
+        if (!query.status) {
+          query.status = { $ne: 'completed' };
+        }
+      }
+    } else if (overdue === 'false') {
+      const now = new Date();
+      query.$and = [
+        ...(query.$and || []),
+        {
+          $or: [
+            { dueDate: null },
+            { dueDate: { $gte: now } },
+            { status: 'completed' }
+          ]
+        }
+      ];
     }
 
     const sortField = sortBy || 'createdAt';

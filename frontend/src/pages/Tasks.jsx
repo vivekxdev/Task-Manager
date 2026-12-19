@@ -8,6 +8,7 @@ import TaskCard from '../components/TaskCard';
 
 const statusOptions = [
   { value: '', label: 'All Statuses' },
+  { value: 'pending', label: 'Pending' },
   { value: 'todo', label: 'To Do' },
   { value: 'in_progress', label: 'In Progress' },
   { value: 'completed', label: 'Completed' }
@@ -19,6 +20,12 @@ const priorityOptions = [
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
   { value: 'urgent', label: 'Urgent' }
+];
+
+const overdueOptions = [
+  { value: '', label: 'All Due Dates' },
+  { value: 'true', label: 'Overdue' },
+  { value: 'false', label: 'Not Overdue' }
 ];
 
 const sortOptions = [
@@ -48,6 +55,7 @@ export default function Tasks() {
       search: currentParams.get('search') || undefined,
       status: currentParams.get('status') || undefined,
       priority: currentParams.get('priority') || undefined,
+      overdue: currentParams.get('overdue') || undefined,
       sortBy: currentParams.get('sortBy') || 'createdAt',
       sortOrder: currentParams.get('sortOrder') || 'desc',
       page: getSafePage(currentParams.get('page') || '1'),
@@ -125,9 +133,15 @@ export default function Tasks() {
     dispatch(clearFilters());
   };
 
-  const hasActiveFilters = searchParams.get('search') || searchParams.get('status') || searchParams.get('priority');
+  const hasActiveFilters = Boolean(
+    searchParams.get('search') ||
+    searchParams.get('status') ||
+    searchParams.get('priority') ||
+    searchParams.get('overdue')
+  );
   const currentStatus = searchParams.get('status') || '';
   const currentPriority = searchParams.get('priority') || '';
+  const currentOverdue = searchParams.get('overdue') || '';
   const currentSortBy = searchParams.get('sortBy') || 'createdAt';
   const currentSortOrder = searchParams.get('sortOrder') || 'desc';
 
@@ -154,7 +168,7 @@ export default function Tasks() {
                 value={localSearch}
                 onChange={handleSearchChange}
                 placeholder="Search by title or description..."
-                className="input pl-10"
+                className="input pl-10 pr-10"
                 aria-label="Search tasks"
                 onFocus={(e) => e.target.select()}
               />
@@ -182,6 +196,8 @@ export default function Tasks() {
               <button
                 type="button"
                 onClick={() => setShowFilters(!showFilters)}
+                aria-expanded={showFilters}
+                aria-controls="task-filters-panel"
                 className="btn-secondary flex items-center gap-2"
               >
                 <FunnelIcon className="w-5 h-5" />
@@ -191,9 +207,12 @@ export default function Tasks() {
           </form>
         </div>
 
-        <div className={`border-t border-neutral-200 ${showFilters ? '' : 'sm:hidden'} animate-slide-down`}>
-          <div className="p-4 flex flex-col sm:flex-row gap-4">
-            <div className="flex-1">
+        <div
+          id="task-filters-panel"
+          className={`border-t border-neutral-200 ${showFilters ? 'block' : 'hidden'} sm:block animate-slide-down`}
+        >
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 items-end">
+            <div>
               <label htmlFor="status" className="label">Status</label>
               <select
                 id="status"
@@ -206,7 +225,7 @@ export default function Tasks() {
                 ))}
               </select>
             </div>
-            <div className="flex-1">
+            <div>
               <label htmlFor="priority" className="label">Priority</label>
               <select
                 id="priority"
@@ -219,7 +238,20 @@ export default function Tasks() {
                 ))}
               </select>
             </div>
-            <div className="flex-1">
+            <div>
+              <label htmlFor="overdue" className="label">Due</label>
+              <select
+                id="overdue"
+                value={currentOverdue}
+                onChange={(e) => handleFilterChange('overdue', e.target.value)}
+                className="select"
+              >
+                {overdueOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
               <label htmlFor="sortBy" className="label">Sort By</label>
               <select
                 id="sortBy"
@@ -232,7 +264,7 @@ export default function Tasks() {
                 ))}
               </select>
             </div>
-            <div className="flex-1">
+            <div>
               <label htmlFor="sortOrder" className="label">Order</label>
               <select
                 id="sortOrder"
@@ -248,7 +280,7 @@ export default function Tasks() {
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="btn-secondary self-end flex items-center gap-2"
+                className="btn-secondary w-full xl:w-auto justify-center flex items-center gap-2"
               >
                 <XCircleIcon className="w-5 h-5" />
                 Clear
