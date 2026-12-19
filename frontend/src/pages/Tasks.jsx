@@ -56,6 +56,7 @@ export default function Tasks() {
       status: currentParams.get('status') || undefined,
       priority: currentParams.get('priority') || undefined,
       overdue: currentParams.get('overdue') || undefined,
+      project: currentParams.get('project') || undefined,
       sortBy: currentParams.get('sortBy') || 'createdAt',
       sortOrder: currentParams.get('sortOrder') || 'desc',
       page: getSafePage(currentParams.get('page') || '1'),
@@ -137,7 +138,8 @@ export default function Tasks() {
     searchParams.get('search') ||
     searchParams.get('status') ||
     searchParams.get('priority') ||
-    searchParams.get('overdue')
+    searchParams.get('overdue') ||
+    searchParams.get('project')
   );
   const currentStatus = searchParams.get('status') || '';
   const currentPriority = searchParams.get('priority') || '';

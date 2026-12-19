@@ -1,4 +1,8 @@
+import mongoose from 'mongoose';
 import Task from '../models/Task.js';
+import Project from '../models/Project.js';
+import Workspace from '../models/Workspace.js';
+import WorkspaceMembership from '../models/WorkspaceMembership.js';
 import {
   DEFAULT_TASK_LIMIT,
   DEFAULT_TASK_PAGE,
@@ -9,6 +13,70 @@ import {
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const getMembership = async (workspaceId, userId) => {
+  const workspace = await Workspace.findOne({ _id: workspaceId, isArchived: false }).select('_id');
+  if (!workspace) return null;
+  return WorkspaceMembership.findOne({ workspace: workspaceId, user: userId }).select('role workspace');
+};
+
+const findAuthorizedTask = async (taskId, userId, { requireDeletePermission = false } = {}) => {
+  const task = await Task.findById(taskId);
+  if (!task) {
+    return { status: 404, message: 'Task not found' };
+  }
+
+  const isOwner = task.user.toString() === userId.toString();
+
+  if (!task.workspace) {
+    if (!isOwner) {
+      return { status: 404, message: 'Task not found' };
+    }
+    return { task, role: 'admin' };
+  }
+
+  const membership = await getMembership(task.workspace, userId);
+  if (!membership) {
+    // Allow personal owner fallback only if workspace was archived; otherwise isolate strictly.
+    return { status: 404, message: 'Task not found' };
+  }
+
+  if (requireDeletePermission && !isOwner && !['admin', 'manager'].includes(membership.role)) {
+    return { status: 403, message: 'You do not have permission to delete this task' };
+  }
+
+  return { task, role: membership.role };
+};
+
+const resolveWorkspaceAndProject = async (user, { workspaceId, projectId }, fallbackWorkspaceId = null) => {
+  if (projectId) {
+    const project = await Project.findOne({ _id: projectId, isArchived: false }).select('_id workspace');
+    if (!project) {
+      return { status: 404, message: 'Project not found' };
+    }
+    const membership = await getMembership(project.workspace, user._id);
+    if (!membership) {
+      return { status: 404, message: 'Project not found' };
+    }
+    if (workspaceId && project.workspace.toString() !== workspaceId.toString()) {
+      return { status: 400, message: 'Project does not belong to the specified workspace' };
+    }
+    return { workspace: project.workspace, project: project._id };
+  }
+
+  if (workspaceId) {
+    const membership = await getMembership(workspaceId, user._id);
+    if (!membership) {
+      return { status: 404, message: 'Workspace not found' };
+    }
+    return { workspace: membership.workspace, project: projectId === null ? null : undefined };
+  }
+
+  return {
+    workspace: fallbackWorkspaceId !== null ? fallbackWorkspaceId : (user.defaultWorkspace || null),
+    project: projectId === null ? null : undefined
+  };
+};
+
 export const getTasks = async (req, res, next) => {
   try {
     const {
@@ -16,13 +84,40 @@ export const getTasks = async (req, res, next) => {
       status,
       priority,
       overdue,
+      workspace,
+      project,
       sortBy,
       sortOrder,
       page = DEFAULT_TASK_PAGE,
       limit = DEFAULT_TASK_LIMIT
     } = req.query;
 
-    const query = { user: req.user.id };
+    const query = {};
+
+    if (project) {
+      const targetProject = await Project.findById(project).select('_id workspace');
+      if (!targetProject) {
+        return res.status(404).json({ success: false, message: 'Project not found' });
+      }
+      const membership = await getMembership(targetProject.workspace, req.user._id);
+      if (!membership) {
+        return res.status(404).json({ success: false, message: 'Project not found' });
+      }
+      if (workspace && targetProject.workspace.toString() !== workspace) {
+        return res.status(404).json({ success: false, message: 'Project not found' });
+      }
+      query.workspace = targetProject.workspace;
+      query.project = targetProject._id;
+    } else if (workspace) {
+      const membership = await getMembership(workspace, req.user._id);
+      if (!membership) {
+        return res.status(404).json({ success: false, message: 'Workspace not found' });
+      }
+      query.workspace = membership.workspace;
+    } else {
+      query.user = req.user.id;
+    }
+
     const searchTerm = typeof search === 'string' ? search.trim() : '';
 
     if (searchTerm) {
@@ -97,7 +192,7 @@ export const getTasks = async (req, res, next) => {
       .skip(skip)
       .limit(limitNum);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: tasks.length,
       total,
@@ -110,73 +205,131 @@ export const getTasks = async (req, res, next) => {
       data: tasks
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
 export const getTask = async (req, res, next) => {
   try {
-    const task = await Task.findOne({ _id: req.params.id, user: req.user.id });
-
-    if (!task) {
-      return res.status(404).json({ success: false, message: 'Task not found' });
+    const result = await findAuthorizedTask(req.params.id, req.user.id);
+    if (!result.task) {
+      return res.status(result.status).json({ success: false, message: result.message });
     }
 
-    res.status(200).json({ success: true, data: task });
+    return res.status(200).json({ success: true, data: result.task });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
 export const createTask = async (req, res, next) => {
   try {
-    const task = await Task.create({
-      ...pickEditableTaskFields(req.body),
-      user: req.user.id
+    const payload = pickEditableTaskFields(req.body);
+    const resolved = await resolveWorkspaceAndProject(req.user, {
+      workspaceId: payload.workspace,
+      projectId: payload.project
     });
-    res.status(201).json({ success: true, data: task });
+
+    if (resolved.status) {
+      return res.status(resolved.status).json({ success: false, message: resolved.message });
+    }
+
+    const taskData = {
+      ...payload,
+      user: req.user.id,
+      workspace: resolved.workspace || null,
+      project: resolved.project ?? null
+    };
+
+    const task = await Task.create(taskData);
+    return res.status(201).json({ success: true, data: task });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
 export const updateTask = async (req, res, next) => {
   try {
-    const task = await Task.findOneAndUpdate(
-      { _id: req.params.id, user: req.user.id },
-      pickEditableTaskFields(req.body),
+    const result = await findAuthorizedTask(req.params.id, req.user.id);
+    if (!result.task) {
+      return res.status(result.status).json({ success: false, message: result.message });
+    }
+
+    const payload = pickEditableTaskFields(req.body);
+    if (payload.workspace !== undefined || payload.project !== undefined) {
+      const targetWorkspace = payload.workspace !== undefined
+        ? payload.workspace
+        : result.task.workspace;
+      const targetProject = payload.project !== undefined
+        ? payload.project
+        : undefined;
+
+      const resolved = await resolveWorkspaceAndProject(
+        req.user,
+        { workspaceId: targetWorkspace, projectId: targetProject },
+        result.task.workspace
+      );
+      if (resolved.status) {
+        return res.status(resolved.status).json({ success: false, message: resolved.message });
+      }
+      if (resolved.workspace !== undefined) {
+        payload.workspace = resolved.workspace;
+      }
+      if (resolved.project !== undefined) {
+        payload.project = resolved.project;
+      }
+    }
+
+    const task = await Task.findByIdAndUpdate(
+      result.task._id,
+      payload,
       { new: true, runValidators: true }
     );
 
-    if (!task) {
-      return res.status(404).json({ success: false, message: 'Task not found' });
-    }
-
-    res.status(200).json({ success: true, data: task });
+    return res.status(200).json({ success: true, data: task });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
 export const deleteTask = async (req, res, next) => {
   try {
-    const task = await Task.findOneAndDelete({ _id: req.params.id, user: req.user.id });
-
-    if (!task) {
-      return res.status(404).json({ success: false, message: 'Task not found' });
+    const result = await findAuthorizedTask(req.params.id, req.user.id, {
+      requireDeletePermission: true
+    });
+    if (!result.task) {
+      return res.status(result.status).json({ success: false, message: result.message });
     }
 
-    res.status(200).json({ success: true, message: 'Task deleted successfully' });
+    await Task.findByIdAndDelete(result.task._id);
+    return res.status(200).json({ success: true, message: 'Task deleted successfully' });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
 export const getDashboardStats = async (req, res, next) => {
   try {
+    let matchFilter = { user: req.user._id };
+
+    if (req.query.workspace) {
+      if (!mongoose.isObjectIdOrHexString(req.query.workspace)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Validation failed',
+          errors: [{ field: 'query.workspace', message: 'workspace must be a valid workspace ID' }]
+        });
+      }
+      const membership = await getMembership(req.query.workspace, req.user._id);
+      if (!membership) {
+        return res.status(404).json({ success: false, message: 'Workspace not found' });
+      }
+      matchFilter = { workspace: new mongoose.Types.ObjectId(req.query.workspace) };
+    }
+
     const now = new Date();
     const [counts = {}] = await Task.aggregate([
-      { $match: { user: req.user._id } },
+      { $match: matchFilter },
       {
         $group: {
           _id: null,
@@ -210,11 +363,11 @@ export const getDashboardStats = async (req, res, next) => {
       }
     ]);
 
-    const recentTasks = await Task.find({ user: req.user.id })
+    const recentTasks = await Task.find(matchFilter)
       .sort({ createdAt: -1 })
       .limit(5);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: {
         totalTasks: counts.totalTasks || 0,
@@ -231,6 +384,6 @@ export const getDashboardStats = async (req, res, next) => {
       }
     });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };

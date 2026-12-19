@@ -1,8 +1,26 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { Bars3Icon, XMarkIcon, ArrowRightOnRectangleIcon, HomeIcon, ClipboardDocumentListIcon, UserCircleIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
+import {
+  Bars3Icon,
+  XMarkIcon,
+  ArrowRightOnRectangleIcon,
+  HomeIcon,
+  ClipboardDocumentListIcon,
+  UserCircleIcon,
+  ChevronDownIcon,
+  FolderIcon,
+  UserGroupIcon,
+  EnvelopeIcon,
+  BuildingOffice2Icon
+} from '@heroicons/react/24/outline';
 import { useState, useRef, useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { logout } from '../store/authSlice';
+import {
+  clearWorkspaceState,
+  fetchMyInvitations,
+  fetchWorkspaces,
+  setActiveWorkspace
+} from '../store/workspaceSlice';
 import toast from 'react-hot-toast';
 
 export default function Layout() {
@@ -11,11 +29,20 @@ export default function Layout() {
   const userMenuRef = useRef(null);
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { user } = useAppSelector(state => state.auth);
+  const { user, isAuthenticated } = useAppSelector(state => state.auth);
+  const { workspaces, activeWorkspaceId, myInvitations } = useAppSelector(state => state.workspaces);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      dispatch(fetchWorkspaces());
+      dispatch(fetchMyInvitations());
+    }
+  }, [dispatch, isAuthenticated]);
 
   const handleLogout = async () => {
     try {
       await dispatch(logout()).unwrap();
+      dispatch(clearWorkspaceState());
       toast.success('Logged out successfully');
       navigate('/login');
     } catch {
@@ -26,7 +53,10 @@ export default function Layout() {
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: HomeIcon },
+    { name: 'Projects', href: '/projects', icon: FolderIcon },
     { name: 'Tasks', href: '/tasks', icon: ClipboardDocumentListIcon },
+    { name: 'Team', href: '/team', icon: UserGroupIcon },
+    { name: 'Invitations', href: '/invitations', icon: EnvelopeIcon, badge: myInvitations.length },
     { name: 'Profile', href: '/profile', icon: UserCircleIcon }
   ];
 
@@ -89,6 +119,9 @@ export default function Layout() {
                           aria-hidden="true"
                         />
                         {item.name}
+                        {item.badge > 0 && (
+                          <span className="ml-1 badge-primary badge-sm">{item.badge}</span>
+                        )}
                       </>
                     )}
                   </NavLink>
@@ -98,6 +131,18 @@ export default function Layout() {
 
             {/* User Section */}
             <div className="flex items-center space-x-3 flex-shrink-0">
+              {workspaces.length > 0 && (
+                <select
+                  aria-label="Active workspace"
+                  value={activeWorkspaceId || ''}
+                  onChange={(e) => dispatch(setActiveWorkspace(e.target.value))}
+                  className="hidden lg:block select input-sm max-w-[180px]"
+                >
+                  {workspaces.map((ws) => (
+                    <option key={ws.id} value={ws.id}>{ws.name}</option>
+                  ))}
+                </select>
+              )}
               <div className="hidden sm:flex sm:items-center sm:space-x-3" ref={userMenuRef}>
                 <span className="text-sm font-medium text-neutral-700 hidden lg:inline-block">
                   {user?.name}
@@ -130,6 +175,15 @@ export default function Layout() {
                         <p className="text-sm font-medium text-neutral-900 truncate">{user?.name}</p>
                         <p className="text-xs text-neutral-500 truncate">{user?.email}</p>
                       </div>
+                      <NavLink
+                        to="/workspaces"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="dropdown-item"
+                        role="menuitem"
+                      >
+                        <BuildingOffice2Icon className="w-4 h-4" aria-hidden="true" />
+                        Workspaces
+                      </NavLink>
                       <NavLink
                         to="/profile"
                         onClick={() => setUserMenuOpen(false)}

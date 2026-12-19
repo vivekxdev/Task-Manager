@@ -1,6 +1,7 @@
 import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
 import { getAuthCookieOptions } from '../config/security.js';
+import { ensurePersonalWorkspace } from '../services/workspaceService.js';
 
 export const register = async (req, res, next) => {
   try {
@@ -8,6 +9,7 @@ export const register = async (req, res, next) => {
 
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : email;
     const user = await User.create({ name, email: normalizedEmail, password });
+    await ensurePersonalWorkspace(user);
 
     sendTokenResponse(user, 201, res);
   } catch (error) {
@@ -93,5 +95,6 @@ const toSafeUser = (user) => ({
   id: user._id.toString(),
   name: user.name,
   email: user.email,
+  defaultWorkspace: user.defaultWorkspace ? user.defaultWorkspace.toString() : null,
   createdAt: user.createdAt
 });

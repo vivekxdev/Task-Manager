@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { createTask, updateTask, fetchTask, clearCurrentTask } from '../store/taskSlice';
+import { fetchProjects } from '../store/projectSlice';
 import toast from 'react-hot-toast';
 import LoadingSpinner from '../components/LoadingSpinner';
 
@@ -23,11 +24,13 @@ const emptyFormData = {
   description: '',
   status: 'todo',
   priority: 'medium',
-  dueDate: ''
+  dueDate: '',
+  project: ''
 };
 
 export default function TaskForm() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const {
@@ -37,12 +40,21 @@ export default function TaskForm() {
     mutationLoading,
     mutationError
   } = useAppSelector(state => state.tasks);
+  const { activeWorkspaceId } = useAppSelector(state => state.workspaces);
+  const { projects } = useAppSelector(state => state.projects);
 
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
 
   const isEditing = Boolean(id);
+  const preselectedProject = searchParams.get('project') || '';
   const taskForCurrentId = currentTaskId === id ? currentTask : null;
+
+  useEffect(() => {
+    if (activeWorkspaceId) {
+      dispatch(fetchProjects({ workspaceId: activeWorkspaceId }));
+    }
+  }, [dispatch, activeWorkspaceId]);
 
   useEffect(() => {
     setErrors({});
@@ -50,12 +62,12 @@ export default function TaskForm() {
     if (isEditing) {
       dispatch(fetchTask(id));
     } else {
-      setFormData(emptyFormData);
+      setFormData({ ...emptyFormData, project: preselectedProject });
     }
     return () => {
       dispatch(clearCurrentTask());
     };
-  }, [dispatch, id, isEditing]);
+  }, [dispatch, id, isEditing, preselectedProject]);
 
   useEffect(() => {
     if (taskForCurrentId && isEditing) {
@@ -64,7 +76,8 @@ export default function TaskForm() {
         description: taskForCurrentId.description,
         status: taskForCurrentId.status,
         priority: taskForCurrentId.priority,
-        dueDate: taskForCurrentId.dueDate ? new Date(taskForCurrentId.dueDate).toISOString().split('T')[0] : ''
+        dueDate: taskForCurrentId.dueDate ? new Date(taskForCurrentId.dueDate).toISOString().split('T')[0] : '',
+        project: taskForCurrentId.project || ''
       });
     }
   }, [taskForCurrentId, isEditing]);
@@ -92,9 +105,20 @@ export default function TaskForm() {
     if (!validate()) return;
 
     const submitData = {
-      ...formData,
+      title: formData.title,
+      description: formData.description,
+      status: formData.status,
+      priority: formData.priority,
       dueDate: formData.dueDate || (isEditing && taskForCurrentId?.dueDate ? null : undefined)
     };
+    if (!isEditing && activeWorkspaceId) {
+      submitData.workspace = activeWorkspaceId;
+    }
+    if (formData.project) {
+      submitData.project = formData.project;
+    } else if (isEditing && taskForCurrentId?.project) {
+      submitData.project = null;
+    }
 
     try {
       if (isEditing) {
@@ -229,6 +253,25 @@ export default function TaskForm() {
             min={isEditing ? undefined : new Date().toISOString().split('T')[0]}
           />
         </div>
+
+        {projects.length > 0 && (
+          <div className="form-group">
+            <label htmlFor="project" className="label">Project (Optional)</label>
+            <select
+              id="project"
+              name="project"
+              value={formData.project}
+              onChange={handleChange}
+              className="select"
+              disabled={mutationLoading}
+            >
+              <option value="">No project</option>
+              {projects.map((proj) => (
+                <option key={proj.id} value={proj.id}>{proj.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
 

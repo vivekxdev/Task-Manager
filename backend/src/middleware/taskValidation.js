@@ -54,6 +54,16 @@ const dueDateField = body('dueDate')
   .isISO8601({ strict: true, strictSeparator: true })
   .withMessage('dueDate must be a valid ISO-8601 date');
 
+const workspaceField = body('workspace')
+  .optional({ nullable: true })
+  .isMongoId()
+  .withMessage('workspace must be a valid workspace ID');
+
+const projectField = body('project')
+  .optional({ nullable: true })
+  .isMongoId()
+  .withMessage('project must be a valid project ID');
+
 const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const hasUnsafeQueryEntry = (obj) => {
@@ -141,6 +151,14 @@ export const listTasksValidation = [
     .optional()
     .isIn(['true', 'false'])
     .withMessage('overdue must be true or false'),
+  query('workspace')
+    .optional()
+    .isMongoId()
+    .withMessage('workspace must be a valid workspace ID'),
+  query('project')
+    .optional()
+    .isMongoId()
+    .withMessage('project must be a valid project ID'),
   query('sortBy')
     .optional()
     .isIn(sortableTaskFields)
@@ -161,7 +179,9 @@ export const createTaskValidation = [
   descriptionField(),
   statusField,
   priorityField,
-  dueDateField
+  dueDateField,
+  workspaceField,
+  projectField
 ];
 
 export const updateTaskValidation = [
@@ -170,5 +190,7 @@ export const updateTaskValidation = [
   descriptionField(true),
   statusField,
   priorityField,
-  dueDateField
+  dueDateField,
+  workspaceField,
+  projectField
 ];

@@ -8,7 +8,9 @@ export const editableTaskFields = Object.freeze([
   'description',
   'status',
   'priority',
-  'dueDate'
+  'dueDate',
+  'workspace',
+  'project'
 ]);
 
 export const sortableTaskFields = Object.freeze([

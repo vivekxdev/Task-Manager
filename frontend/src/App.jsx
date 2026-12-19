@@ -9,6 +9,11 @@ import Dashboard from './pages/Dashboard';
 import Tasks from './pages/Tasks';
 import TaskForm from './pages/TaskForm';
 import Profile from './pages/Profile';
+import Workspaces from './pages/Workspaces';
+import Projects from './pages/Projects';
+import ProjectDetails from './pages/ProjectDetails';
+import Team from './pages/Team';
+import Invitations from './pages/Invitations';
 import LoadingSpinner from './components/LoadingSpinner';
 
 function PrivateRoute({ children }) {
@@ -78,6 +83,11 @@ function App() {
           </PrivateRoute>
         }>
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/workspaces" element={<Workspaces />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/:projectId" element={<ProjectDetails />} />
+          <Route path="/team" element={<Team />} />
+          <Route path="/invitations" element={<Invitations />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/tasks/new" element={<TaskForm />} />
           <Route path="/tasks/:id/edit" element={<TaskForm />} />

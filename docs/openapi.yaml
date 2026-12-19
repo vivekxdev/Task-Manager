@@ -15,6 +15,9 @@ tags:
   - name: Health
   - name: Auth
   - name: Tasks
+  - name: Workspaces
+  - name: Invitations
+  - name: Projects
 paths:
   /health:
     get:
@@ -327,6 +330,175 @@ paths:
           $ref: '#/components/responses/OriginForbidden'
         '404':
           description: Task not found
+  /workspaces:
+    get:
+      tags: [Workspaces]
+      summary: List workspaces the authenticated user belongs to
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: List of workspaces with caller role and counts
+    post:
+      tags: [Workspaces]
+      summary: Create a new workspace (creator becomes admin)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 80 }
+                description: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Workspace created
+  /workspaces/{workspaceId}:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Workspaces]
+      summary: Get workspace details (members only)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Workspace details }
+        '404': { description: Workspace not found or non-member }
+    put:
+      tags: [Workspaces]
+      summary: Update workspace settings (admin only)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Workspace updated }
+        '403': { description: Admin role required }
+    delete:
+      tags: [Workspaces]
+      summary: Archive non-personal workspace (admin only)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Workspace archived }
+        '400': { description: Personal workspace cannot be archived }
+        '403': { description: Admin role required }
+  /workspaces/{workspaceId}/default:
+    post:
+      tags: [Workspaces]
+      summary: Set caller's default workspace
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Default workspace updated }
+  /workspaces/{workspaceId}/members:
+    get:
+      tags: [Workspaces]
+      summary: List workspace members
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Member list }
+  /workspaces/{workspaceId}/members/{userId}:
+    put:
+      tags: [Workspaces]
+      summary: Change member role (admin only)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Role updated }
+        '400': { description: Cannot demote last admin }
+    delete:
+      tags: [Workspaces]
+      summary: Remove member (admin) or leave workspace (self)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Member removed }
+        '400': { description: Cannot remove last admin }
+  /workspaces/{workspaceId}/invitations:
+    get:
+      tags: [Invitations]
+      summary: List pending workspace invitations (admin/manager)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Pending invitations }
+    post:
+      tags: [Invitations]
+      summary: Invite a user by email (admin any role; manager member only)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '201': { description: Invitation created }
+        '403': { description: Insufficient role }
+        '409': { description: Already a member or pending invite exists }
+  /workspaces/{workspaceId}/invitations/{invitationId}:
+    delete:
+      tags: [Invitations]
+      summary: Revoke a pending invitation (admin/manager)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Invitation revoked }
+  /invitations:
+    get:
+      tags: [Invitations]
+      summary: List incoming pending invitations for authenticated user
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Incoming invitations }
+  /invitations/{invitationId}/accept:
+    post:
+      tags: [Invitations]
+      summary: Accept a pending invitation
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Invitation accepted and membership created }
+  /invitations/{invitationId}/reject:
+    post:
+      tags: [Invitations]
+      summary: Reject a pending invitation
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Invitation rejected }
+  /workspaces/{workspaceId}/projects:
+    get:
+      tags: [Projects]
+      summary: List projects with live aggregated task progress
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: workspaceId, in: path, required: true, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [planning, active, on_hold, completed, archived] } }
+        - { name: includeArchived, in: query, schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200': { description: Project list with stats }
+    post:
+      tags: [Projects]
+      summary: Create project (admin/manager)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '201': { description: Project created }
+        '403': { description: Insufficient role }
+  /workspaces/{workspaceId}/projects/{projectId}:
+    get:
+      tags: [Projects]
+      summary: Get project details with task progress and members
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Project details }
+        '404': { description: Project not found }
+    put:
+      tags: [Projects]
+      summary: Update project and member assignments (admin/manager)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Project updated }
+    delete:
+      tags: [Projects]
+      summary: Archive project (admin/manager)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Project archived }
 components:
   securitySchemes:
     cookieAuth:
