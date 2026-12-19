@@ -8,6 +8,13 @@ import {
   getDashboardStats
 } from '../controllers/taskController.js';
 import { protect } from '../middleware/auth.js';
+import {
+  createTaskValidation,
+  listTasksValidation,
+  taskIdValidation,
+  updateTaskValidation,
+  validateRequest
+} from '../middleware/taskValidation.js';
 
 const router = express.Router();
 
@@ -15,11 +22,11 @@ router.use(protect);
 
 router.get('/dashboard', getDashboardStats);
 router.route('/')
-  .get(getTasks)
-  .post(createTask);
+  .get(listTasksValidation, validateRequest, getTasks)
+  .post(createTaskValidation, validateRequest, createTask);
 router.route('/:id')
-  .get(getTask)
-  .put(updateTask)
-  .delete(deleteTask);
+  .get(taskIdValidation, validateRequest, getTask)
+  .put(taskIdValidation, updateTaskValidation, validateRequest, updateTask)
+  .delete(taskIdValidation, validateRequest, deleteTask);
 
 export default router;

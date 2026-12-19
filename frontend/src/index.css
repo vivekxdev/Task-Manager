@@ -255,6 +255,21 @@
     @apply card-hover cursor-pointer;
   }
 
+  .task-card-actions {
+    @apply opacity-100 transition-opacity duration-150;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .task-card-actions {
+      @apply opacity-0;
+    }
+
+    .group:hover .task-card-actions,
+    .group:focus-within .task-card-actions {
+      @apply opacity-100;
+    }
+  }
+
   .card-header {
     @apply px-6 py-4 border-b border-neutral-200;
   }
@@ -355,6 +370,7 @@
   .badge-low { @apply badge-secondary; }
   .badge-medium { @apply badge-warning; }
   .badge-high { @apply badge-danger; }
+  .badge-urgent { @apply badge bg-danger-900 text-white ring-1 ring-inset ring-danger-800 font-semibold; }
 
   /* ========================================
      NAVIGATION

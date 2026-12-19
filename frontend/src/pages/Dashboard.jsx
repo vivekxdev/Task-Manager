@@ -8,17 +8,29 @@ import { format } from 'date-fns';
 
 export default function Dashboard() {
   const dispatch = useAppDispatch();
-  const { dashboardStats, loading } = useAppSelector(state => state.tasks);
+  const { dashboardStats, dashboardError } = useAppSelector(state => state.tasks);
   const { user } = useAppSelector(state => state.auth);
 
   useEffect(() => {
     dispatch(fetchDashboardStats());
   }, [dispatch]);
 
-  if (loading && !dashboardStats) {
+  if (!dashboardStats && !dashboardError) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <LoadingSpinner size="lg" />
+      </div>
+    );
+  }
+
+  if (dashboardError && !dashboardStats) {
+    return (
+      <div className="error-state" role="alert">
+        <h1 className="error-state-title">Unable to load your dashboard</h1>
+        <p className="error-state-description">{dashboardError}</p>
+        <button type="button" className="btn-primary" onClick={() => dispatch(fetchDashboardStats())}>
+          Try again
+        </button>
       </div>
     );
   }
@@ -27,12 +39,14 @@ export default function Dashboard() {
   const completedTasks = dashboardStats?.completedTasks || 0;
   const todoTasks = dashboardStats?.todoTasks || 0;
   const inProgressTasks = dashboardStats?.inProgressTasks || 0;
+  const pendingTasks = dashboardStats?.pendingTasks || 0;
   const highPriorityTasks = dashboardStats?.highPriorityTasks || 0;
   const overdueTasks = dashboardStats?.overdueTasks || 0;
+  const lowPriorityTasks = dashboardStats?.lowPriorityTasks || 0;
+  const mediumPriorityTasks = dashboardStats?.mediumPriorityTasks || 0;
+  const urgentPriorityTasks = dashboardStats?.urgentPriorityTasks || 0;
 
   const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-  const mediumPriorityTasks = Math.max(0, totalTasks - highPriorityTasks - (dashboardStats?.lowPriorityTasks || 0));
-  const lowPriorityTasks = dashboardStats?.lowPriorityTasks || Math.max(0, totalTasks - highPriorityTasks - mediumPriorityTasks);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -59,6 +73,15 @@ export default function Dashboard() {
       icon: ClipboardDocumentListIcon,
       color: 'bg-neutral-100 text-neutral-600',
       iconColor: 'text-neutral-600',
+      href: '/tasks?status=todo',
+      trend: null
+    },
+    {
+      name: 'Pending',
+      value: pendingTasks,
+      icon: ClockIcon,
+      color: 'bg-warning-100 text-warning-600',
+      iconColor: 'text-warning-600',
       href: '/tasks?status=todo',
       trend: null
     },
@@ -101,15 +124,24 @@ export default function Dashboard() {
   ];
 
   const priorityData = [
-    { name: 'High', value: highPriorityTasks, color: 'bg-danger-500', label: 'High priority' },
-    { name: 'Medium', value: mediumPriorityTasks, color: 'bg-warning-500', label: 'Medium priority' },
-    { name: 'Low', value: lowPriorityTasks, color: 'bg-success-500', label: 'Low priority' }
+    { name: 'Urgent', value: urgentPriorityTasks, color: '#7f1d1d' },
+    { name: 'High', value: highPriorityTasks, color: '#dc2626' },
+    { name: 'Medium', value: mediumPriorityTasks, color: '#d97706' },
+    { name: 'Low', value: lowPriorityTasks, color: '#16a34a' }
   ];
 
   const maxPriority = Math.max(...priorityData.map(p => p.value), 1);
 
   return (
     <div className="space-y-8">
+      {dashboardError && (
+        <div className="rounded-lg border border-danger-200 bg-danger-50 p-4 text-sm text-danger-700" role="alert">
+          <span>{dashboardError}</span>
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => dispatch(fetchDashboardStats())}>
+            Retry
+          </button>
+        </div>
+      )}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">{getGreeting()}, {userName} 👋</h1>
@@ -122,7 +154,7 @@ export default function Dashboard() {
       </header>
 
       <section aria-label="Statistics">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
           {stats.map((stat) => (
             <Link
               key={stat.name}
@@ -339,6 +371,7 @@ const priorityBadgeMap = {
   low: 'badge-low',
   medium: 'badge-medium',
   high: 'badge-high',
+  urgent: 'badge-urgent',
 };
 
 function isOverdue(dueDate, status) {

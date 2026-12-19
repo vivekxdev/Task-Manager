@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from './hooks/redux';
-import { getMe } from './store/authSlice';
+import { getMe, resetSessionCheck, sessionExpired } from './store/authSlice';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -12,33 +12,52 @@ import Profile from './pages/Profile';
 import LoadingSpinner from './components/LoadingSpinner';
 
 function PrivateRoute({ children }) {
-  const { isAuthenticated, loading } = useAppSelector(state => state.auth);
+  const { isAuthenticated, sessionStatus } = useAppSelector(state => state.auth);
   const dispatch = useAppDispatch();
 
-  useEffect(() => {
-    if (loading) {
-      dispatch(getMe());
-    }
-  }, [dispatch, loading]);
-
-  if (loading) {
+  if (sessionStatus === 'checking') {
     return <LoadingSpinner />;
+  }
+  if (sessionStatus === 'unavailable') {
+    return <SessionUnavailable onRetry={() => {
+      dispatch(resetSessionCheck());
+      dispatch(getMe());
+    }} />;
   }
 
   return isAuthenticated ? children : <Navigate to="/login" />;
 }
 
 function PublicRoute({ children }) {
-  const { isAuthenticated, loading } = useAppSelector(state => state.auth);
+  const { isAuthenticated, sessionStatus } = useAppSelector(state => state.auth);
 
-  if (loading) {
+  if (sessionStatus === 'checking') {
     return <LoadingSpinner />;
   }
 
   return isAuthenticated ? <Navigate to="/dashboard" /> : children;
 }
 
+function SessionUnavailable({ onRetry }) {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <p role="alert">Unable to verify your session because the server is unavailable.</p>
+      <button className="btn-primary" onClick={onRetry}>Retry</button>
+    </div>
+  );
+}
+
 function App() {
+  const dispatch = useAppDispatch();
+
+  useEffect(() => {
+    const handleSessionExpired = () => dispatch(sessionExpired());
+    window.addEventListener('taskflow:auth-expired', handleSessionExpired);
+    dispatch(getMe());
+
+    return () => window.removeEventListener('taskflow:auth-expired', handleSessionExpired);
+  }, [dispatch]);
+
   return (
     <div className="min-h-screen bg-neutral-50">
       <Routes>

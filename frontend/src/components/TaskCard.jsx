@@ -15,6 +15,7 @@ const priorityBadgeMap = {
   low: 'badge-secondary',
   medium: 'badge-warning',
   high: 'badge-danger',
+  urgent: 'badge-urgent',
 };
 
 const statusIconMap = {
@@ -34,7 +35,7 @@ export default function TaskCard({ task }) {
         await dispatch(deleteTask(task._id)).unwrap();
         toast.success('Task deleted successfully');
       } catch (error) {
-        toast.error('Failed to delete task');
+        toast.error(error?.message || 'Failed to delete task');
       }
     }
   };
@@ -45,19 +46,19 @@ export default function TaskCard({ task }) {
     <article className="card-interactive p-5 border-l-4 border-primary-500 group">
       <div className="flex items-start justify-between mb-3">
         <h3 className="font-semibold text-neutral-900 truncate pr-2 group-hover:text-primary-600 transition-colors">{task.title}</h3>
-        <div className="flex items-center space-x-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+        <div className="task-card-actions flex items-center space-x-1 flex-shrink-0">
           <Link
             to={`/tasks/${task._id}/edit`}
             onClick={(e) => e.stopPropagation()}
             className="btn-ghost btn-icon-sm text-neutral-400 hover:text-neutral-600"
-            aria-label="Edit task"
+            aria-label={`Edit ${task.title}`}
           >
             <PencilIcon className="w-5 h-5" />
           </Link>
           <button
             onClick={handleDelete}
             className="btn-ghost btn-icon-sm text-neutral-400 hover:text-danger-600"
-            aria-label="Delete task"
+            aria-label={`Delete ${task.title}`}
           >
             <TrashIcon className="w-5 h-5" />
           </button>
@@ -119,6 +120,7 @@ function getPriorityColor(priority) {
     case 'low': return '#737373';
     case 'medium': return '#d97706';
     case 'high': return '#dc2626';
+    case 'urgent': return '#7f1d1d';
     default: return '#737373';
   }
 }

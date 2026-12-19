@@ -16,11 +16,11 @@ A full-stack task management application built with the MERN stack (MongoDB, Exp
 - Create, read, update, delete tasks
 - Task ownership authorization
 - Status tracking: Todo, In Progress, Completed
-- Priority levels: Low, Medium, High
+- Priority levels: Low, Medium, High, Urgent
 - Due dates with overdue detection
 - Search by title/description
 - Filter by status and priority
-- Sort by created date, due date, or title
+- Sort by created/updated date, due date, priority, status, or title
 - Pagination support
 
 ### Dashboard
@@ -108,10 +108,11 @@ npm install
 NODE_ENV=development
 PORT=5000
 MONGO_URI=mongodb://localhost:27017/taskmanager
-JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
-JWT_EXPIRE=30d
-JWT_COOKIE_EXPIRE=30
-CLIENT_URL=http://localhost:5173
+JWT_SECRET=replace-with-a-random-secret-at-least-32-characters
+JWT_EXPIRE=1d
+JWT_COOKIE_EXPIRE=1
+CLIENT_URLS=http://localhost:5173
+AUTH_COOKIE_SAME_SITE=lax
 ```
 
 4. Start the development server:
@@ -131,17 +132,30 @@ cd frontend
 npm install
 ```
 
-3. Create `.env` file:
-```env
-VITE_API_URL=http://localhost:5000/api
-```
-
-4. Start the development server:
+3. Start the development server:
 ```bash
 npm run dev
 ```
 
-5. Open http://localhost:5173 in your browser
+4. Open http://localhost:5173 in your browser. If a local `frontend/.env`
+already sets `VITE_API_URL`, point it at `http://localhost:5000/api` or unset
+it to use Vite's local `/api` proxy. Avoid pointing local development at the
+production API.
+
+## Running Tests
+
+The backend tests use an isolated in-memory MongoDB instance and test-only JWT
+settings; they do not connect to either `.env` database. Run each suite from
+its application directory. The first backend run downloads the pinned MongoDB
+7.0.14 test binary to the operating system temporary directory.
+
+```bash
+cd backend
+npm test
+
+cd ../frontend
+npm test
+```
 
 ## API Endpoints
 
@@ -150,7 +164,7 @@ npm run dev
 |--------|----------|-------------|
 | POST | `/api/auth/register` | Register new user |
 | POST | `/api/auth/login` | Login user |
-| GET | `/api/auth/logout` | Logout user |
+| POST | `/api/auth/logout` | Logout user and clear the session cookie |
 | GET | `/api/auth/me` | Get current user |
 
 ### Tasks
@@ -166,13 +180,41 @@ npm run dev
 ### Task Query Parameters
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| search | string | Search in title/description |
+| search | string | Literal case-insensitive search in title/description; max 100 characters |
 | status | string | Filter by status (todo, in_progress, completed) |
-| priority | string | Filter by priority (low, medium, high) |
-| sortBy | string | Sort field (createdAt, dueDate, title) |
+| priority | string | Filter by priority (low, medium, high, urgent) |
+| sortBy | string | Sort field (createdAt, updatedAt, dueDate, priority, status, title) |
 | sortOrder | string | Sort order (asc, desc) |
-| page | number | Page number |
-| limit | number | Items per page |
+| page | integer | Positive page number; default 1 |
+| limit | integer | Items per page; default 10, maximum 100 |
+
+Invalid task input or query parameters return `400` with a structured `errors`
+array. Task IDs that are malformed return `400`; tasks not owned by the
+authenticated user return `404`. The task list response includes `total` both
+at the response root and inside `pagination`, along with `page`, `limit`, and
+`totalPages`.
+
+## Authentication and CSRF
+
+Authentication uses an HTTP-only JWT cookie. Tokens are not returned in JSON,
+stored in localStorage, or added to bearer headers. The cookie uses `Path=/`,
+and `Secure` in production; its lifetime cannot exceed the JWT expiration.
+Development defaults to `SameSite=Lax`. Production defaults to
+`SameSite=None` because the configured frontend API URL may call the Render
+backend from a separate Vercel site. The Vercel rewrite can instead proxy
+`/api` through the frontend origin; when using that same-origin proxy, set
+`AUTH_COOKIE_SAME_SITE=lax`.
+
+Set `CLIENT_URLS` to the exact frontend origin or comma-separated approved
+origins (for example, the local Vite origin and the deployed Vercel origin).
+Credentialed CORS never uses a wildcard. Every state-changing request must
+include an allowed `Origin`; requests with a missing or unapproved origin are
+rejected. This strict Origin allowlist check is the CSRF defense; no separate
+CSRF token is needed for the current JSON API and approved-origin architecture.
+
+For direct cross-site API requests, keep `AUTH_COOKIE_SAME_SITE=none` and
+production HTTPS enabled. Do not set `SameSite=None` for non-HTTPS production
+traffic.
 
 ## Environment Variables
 
@@ -183,21 +225,23 @@ npm run dev
 | PORT | Server port |
 | MONGO_URI | MongoDB connection string |
 | JWT_SECRET | JWT signing secret |
-| JWT_EXPIRE | JWT expiration time |
-| JWT_COOKIE_EXPIRE | Cookie expiration in days |
-| CLIENT_URL | Frontend URL for CORS |
+| JWT_EXPIRE | JWT expiration time; defaults to `1d` |
+| JWT_COOKIE_EXPIRE | Optional cookie lifetime upper bound in days |
+| CLIENT_URLS | Comma-separated exact frontend origins allowed by CORS and CSRF checks |
+| CLIENT_URL | Backward-compatible single-origin setting when `CLIENT_URLS` is unset |
+| AUTH_COOKIE_SAME_SITE | Cookie SameSite policy (`lax` in development; `none` by default in production; use `lax` with the same-origin Vercel proxy) |
 
 ### Frontend
 | Variable | Description |
 |----------|-------------|
-| VITE_API_URL | Backend API base URL |
+| VITE_API_URL | Optional API base URL; defaults to `/api` and uses the Vite/Vercel proxy |
 
 ## Production Deployment
 
 ### Backend
 1. Set `NODE_ENV=production`
 2. Use a strong `JWT_SECRET`
-3. Set secure `CLIENT_URL`
+3. Set `CLIENT_URLS` to the exact deployed frontend origin
 4. Use MongoDB Atlas or production MongoDB instance
 5. Run `npm start`
 

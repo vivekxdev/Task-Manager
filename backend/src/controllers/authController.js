@@ -1,4 +1,6 @@
 import User from '../models/User.js';
+import jwt from 'jsonwebtoken';
+import { getAuthCookieOptions } from '../config/security.js';
 
 export const register = async (req, res, next) => {
   try {
@@ -9,6 +11,12 @@ export const register = async (req, res, next) => {
 
     sendTokenResponse(user, 201, res);
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email already exists'
+      });
+    }
     next(error);
   }
 };
@@ -41,12 +49,8 @@ export const login = async (req, res, next) => {
 
 export const logout = async (req, res, next) => {
   try {
-    res.cookie('token', 'none', {
-      expires: new Date(Date.now() + 10 * 1000),
-      httpOnly: true
-    });
-
-    res.status(200).json({ success: true, message: 'User logged out successfully' });
+    res.clearCookie('token', getAuthCookieOptions());
+    return res.status(200).json({ success: true, message: 'User logged out successfully' });
   } catch (error) {
     next(error);
   }
@@ -54,9 +58,7 @@ export const logout = async (req, res, next) => {
 
 export const getMe = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id);
-
-    res.status(200).json({ success: true, data: user });
+    return res.status(200).json({ success: true, data: toSafeUser(req.user) });
   } catch (error) {
     next(error);
   }
@@ -64,20 +66,32 @@ export const getMe = async (req, res, next) => {
 
 const sendTokenResponse = (user, statusCode, res) => {
   const token = user.getSignedJwtToken();
+  const tokenExpiry = jwt.decode(token)?.exp;
+  if (!tokenExpiry) {
+    throw new Error('Authentication token must have an expiration');
+  }
 
-  const options = {
-    expires: new Date(Date.now() + process.env.JWT_COOKIE_EXPIRE * 24 * 60 * 60 * 1000),
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production'
+  const tokenExpiresAt = tokenExpiry * 1000;
+  const cookieLifetimeDays = Number(process.env.JWT_COOKIE_EXPIRE);
+  const configuredCookieExpiry = Number.isFinite(cookieLifetimeDays) && cookieLifetimeDays > 0
+    ? Date.now() + cookieLifetimeDays * 24 * 60 * 60 * 1000
+    : tokenExpiresAt;
+  const expiresAt = Math.min(tokenExpiresAt, configuredCookieExpiry);
+  const cookieOptions = {
+    ...getAuthCookieOptions(),
+    expires: new Date(expiresAt),
+    maxAge: Math.max(0, expiresAt - Date.now())
   };
 
-  res.status(statusCode).cookie('token', token, options).json({
+  return res.status(statusCode).cookie('token', token, cookieOptions).json({
     success: true,
-    token,
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email
-    }
+    user: toSafeUser(user)
   });
 };
+
+const toSafeUser = (user) => ({
+  id: user._id.toString(),
+  name: user.name,
+  email: user.email,
+  createdAt: user.createdAt
+});

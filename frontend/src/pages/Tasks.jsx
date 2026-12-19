@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
-import { fetchTasks, setFilters, setPage, clearFilters } from '../store/taskSlice';
-import { PlusIcon, MagnifyingGlassIcon, FunnelIcon, XCircleIcon, ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
+import { fetchTasks, setFilters, clearFilters } from '../store/taskSlice';
+import { PlusIcon, MagnifyingGlassIcon, FunnelIcon, XCircleIcon } from '@heroicons/react/24/outline';
 import LoadingSpinner from '../components/LoadingSpinner';
 import TaskCard from '../components/TaskCard';
-import { format } from 'date-fns';
 
 const statusOptions = [
   { value: '', label: 'All Statuses' },
@@ -18,36 +17,63 @@ const priorityOptions = [
   { value: '', label: 'All Priorities' },
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' }
+  { value: 'high', label: 'High' },
+  { value: 'urgent', label: 'Urgent' }
 ];
 
 const sortOptions = [
   { value: 'createdAt', label: 'Created Date' },
+  { value: 'updatedAt', label: 'Updated Date' },
   { value: 'dueDate', label: 'Due Date' },
-  { value: 'title', label: 'Title' }
+  { value: 'title', label: 'Title' },
+  { value: 'priority', label: 'Priority' },
+  { value: 'status', label: 'Status' }
 ];
+
+const getSafePage = (value) => {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 ? String(page) : '1';
+};
 
 export default function Tasks() {
   const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useAppDispatch();
-  const { tasks, pagination, filters, loading } = useAppSelector(state => state.tasks);
+  const { tasks, pagination, loading, error, listStatus, listRequestKey } = useAppSelector(state => state.tasks);
   const [localSearch, setLocalSearch] = useState(searchParams.get('search') || '');
   const [showFilters, setShowFilters] = useState(false);
-
-  useEffect(() => {
-    const params = {
-      search: localSearch || undefined,
-      status: searchParams.get('status') || undefined,
-      priority: searchParams.get('priority') || undefined,
-      sortBy: searchParams.get('sortBy') || 'createdAt',
-      sortOrder: searchParams.get('sortOrder') || 'desc',
-      page: searchParams.get('page') || 1,
+  const queryString = searchParams.toString();
+  const requestParams = useMemo(() => {
+    const currentParams = new URLSearchParams(queryString);
+    return {
+      search: currentParams.get('search') || undefined,
+      status: currentParams.get('status') || undefined,
+      priority: currentParams.get('priority') || undefined,
+      sortBy: currentParams.get('sortBy') || 'createdAt',
+      sortOrder: currentParams.get('sortOrder') || 'desc',
+      page: getSafePage(currentParams.get('page') || '1'),
       limit: 10
     };
+  }, [queryString]);
 
-    dispatch(setFilters(params));
-    dispatch(fetchTasks(params));
-  }, [dispatch, searchParams, localSearch]);
+  useEffect(() => {
+    setLocalSearch(requestParams.search || '');
+    dispatch(setFilters(requestParams));
+    dispatch(fetchTasks(requestParams));
+  }, [dispatch, requestParams]);
+
+  useEffect(() => {
+    if (
+      listStatus !== 'succeeded' ||
+      listRequestKey !== JSON.stringify(requestParams)
+    ) return;
+    const currentPage = Number(searchParams.get('page') || 1);
+    const lastPage = Math.max(1, pagination.totalPages);
+    if (!Number.isSafeInteger(currentPage) || currentPage < 1 || currentPage > lastPage) {
+      const params = new URLSearchParams(searchParams);
+      params.set('page', String(lastPage));
+      setSearchParams(params, { replace: true });
+    }
+  }, [listRequestKey, listStatus, pagination.totalPages, requestParams, searchParams, setSearchParams]);
 
   const handleSearchChange = (e) => {
     setLocalSearch(e.target.value);
@@ -56,7 +82,7 @@ export default function Tasks() {
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     const params = new URLSearchParams(searchParams);
-    if (localSearch) params.set('search', localSearch);
+    if (localSearch.trim()) params.set('search', localSearch.trim());
     else params.delete('search');
     params.set('page', '1');
     setSearchParams(params);
@@ -99,7 +125,7 @@ export default function Tasks() {
     dispatch(clearFilters());
   };
 
-  const hasActiveFilters = localSearch || searchParams.get('status') || searchParams.get('priority');
+  const hasActiveFilters = searchParams.get('search') || searchParams.get('status') || searchParams.get('priority');
   const currentStatus = searchParams.get('status') || '';
   const currentPriority = searchParams.get('priority') || '';
   const currentSortBy = searchParams.get('sortBy') || 'createdAt';
@@ -149,6 +175,9 @@ export default function Tasks() {
                 </button>
               )}
             </div>
+            <button type="submit" className="btn-primary">
+              Search
+            </button>
             <div className="flex items-center space-x-2 sm:hidden">
               <button
                 type="button"
@@ -211,12 +240,8 @@ export default function Tasks() {
                 onChange={(e) => handleSortChange('sortOrder', e.target.value)}
                 className="select"
               >
-                <option value="asc">
-                  <ChevronUpIcon className="w-4 h-4 inline mr-1" /> Ascending
-                </option>
-                <option value="desc">
-                  <ChevronDownIcon className="w-4 h-4 inline mr-1" /> Descending
-                </option>
+                <option value="asc">Ascending</option>
+                <option value="desc">Descending</option>
               </select>
             </div>
             {hasActiveFilters && (
@@ -233,55 +258,81 @@ export default function Tasks() {
         </div>
 
         <div className="p-4">
+          {loading && tasks.length > 0 && (
+            <p className="mb-4 text-sm text-neutral-500" role="status">Updating tasks...</p>
+          )}
           {loading && tasks.length === 0 ? (
             <div className="flex items-center justify-center min-h-[300px]">
               <LoadingSpinner size="lg" />
             </div>
+          ) : error ? (
+            <div className="error-state" role="alert">
+              <h3 className="error-state-title">Unable to load tasks</h3>
+              <p className="error-state-description">{error}</p>
+              <button
+                type="button"
+                onClick={() => dispatch(fetchTasks(requestParams))}
+                className="btn-primary"
+              >
+                Try again
+              </button>
+            </div>
           ) : tasks.length > 0 ? (
             <>
+              <p className="mb-4 text-sm text-neutral-700" aria-live="polite">
+                Showing {Math.min((pagination.page - 1) * pagination.limit + 1, pagination.total)} to{' '}
+                {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} tasks
+              </p>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
                 {tasks.map((task) => (
                   <TaskCard key={task._id} task={task} />
                 ))}
               </div>
 
-              {pagination.totalPages > 1 && (
+              {pagination.totalPages > 0 && (
                 <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-4 border-t border-neutral-200">
                   <div className="text-sm text-neutral-700">
-                    Showing <span className="font-medium text-neutral-900">{((pagination.page - 1) * pagination.limit) + 1}</span> to <span className="font-medium text-neutral-900">{Math.min(pagination.page * pagination.limit, pagination.total)}</span> of <span className="font-medium text-neutral-900">{pagination.total}</span> results
+                    {pagination.total} total task{pagination.total === 1 ? '' : 's'}
                   </div>
-                  <nav className="flex items-center space-x-2" aria-label="Pagination">
-                    <button
-                      onClick={() => handlePageChange(pagination.page - 1)}
-                      disabled={pagination.page === 1}
-                      className="btn-secondary text-sm"
-                      aria-label="Previous page"
-                    >
-                      Previous
-                    </button>
-                    <span className="px-3 text-sm text-neutral-500" aria-current="page">
-                      Page {pagination.page} of {pagination.totalPages}
-                    </span>
-                    <button
-                      onClick={() => handlePageChange(pagination.page + 1)}
-                      disabled={pagination.page === pagination.totalPages}
-                      className="btn-secondary text-sm"
-                      aria-label="Next page"
-                    >
-                      Next
-                    </button>
-                  </nav>
+                  {pagination.totalPages > 1 && (
+                    <nav className="flex items-center space-x-2" aria-label="Pagination">
+                      <button
+                        onClick={() => handlePageChange(pagination.page - 1)}
+                        disabled={loading || pagination.page <= 1}
+                        className="btn-secondary text-sm"
+                        aria-label="Previous page"
+                      >
+                        Previous
+                      </button>
+                      <span className="px-3 text-sm text-neutral-500" aria-current="page">
+                        Page {pagination.page} of {pagination.totalPages}
+                      </span>
+                      <button
+                        onClick={() => handlePageChange(pagination.page + 1)}
+                        disabled={loading || pagination.page >= pagination.totalPages}
+                        className="btn-secondary text-sm"
+                        aria-label="Next page"
+                      >
+                        Next
+                      </button>
+                    </nav>
+                  )}
                 </div>
               )}
             </>
           ) : (
             <div className="empty-state py-12">
               <MagnifyingGlassIcon className="empty-state-icon" />
-              <h3 className="empty-state-title">No tasks found</h3>
+              <h3 className="empty-state-title">{listStatus === 'succeeded' ? 'No tasks found' : 'Loading tasks'}</h3>
               <p className="empty-state-description">
-                {hasActiveFilters ? 'Try changing your search or filters.' : 'Get started by creating your first task.'}
+                {listStatus === 'succeeded'
+                  ? (hasActiveFilters ? 'Try changing your search or filters.' : 'Get started by creating your first task.')
+                  : 'Your tasks will appear here when they are ready.'}
               </p>
-              {!hasActiveFilters && (
+              {listStatus === 'succeeded' && pagination.total === 0 && (
+                <p className="text-sm text-neutral-600">0 tasks</p>
+              )}
+              {listStatus === 'succeeded' && !hasActiveFilters && (
                 <div className="empty-state-action">
                   <Link to="/tasks/new" className="btn-primary inline-flex items-center">
                     <PlusIcon className="w-5 h-5" />

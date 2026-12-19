@@ -1,31 +1,20 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   headers: {
     'Content-Type': 'application/json'
   },
   withCredentials: true
 });
 
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const isLoginRequest = error.config?.url?.endsWith('/auth/login');
-    if (error.response?.status === 401 && !isLoginRequest) {
-      localStorage.removeItem('token');
-      window.location.href = '/login';
+    const url = error.config?.url || '';
+    const isAuthenticationSubmission = /\/auth\/(login|register)$/.test(url);
+    if (error.response?.status === 401 && !isAuthenticationSubmission) {
+      window.dispatchEvent(new Event('taskflow:auth-expired'));
     }
     return Promise.reject(error);
   }

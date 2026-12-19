@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
-import { createTask, updateTask, fetchTask } from '../store/taskSlice';
+import { createTask, updateTask, fetchTask, clearCurrentTask } from '../store/taskSlice';
 import toast from 'react-hot-toast';
 import LoadingSpinner from '../components/LoadingSpinner';
 
@@ -14,44 +14,60 @@ const statusOptions = [
 const priorityOptions = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' }
+  { value: 'high', label: 'High' },
+  { value: 'urgent', label: 'Urgent' }
 ];
+
+const emptyFormData = {
+  title: '',
+  description: '',
+  status: 'todo',
+  priority: 'medium',
+  dueDate: ''
+};
 
 export default function TaskForm() {
   const { id } = useParams();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { currentTask, loading: taskLoading } = useAppSelector(state => state.tasks);
-  const { loading } = useAppSelector(state => state.tasks);
+  const {
+    currentTask,
+    currentTaskId,
+    currentTaskError,
+    mutationLoading,
+    mutationError
+  } = useAppSelector(state => state.tasks);
 
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    status: 'todo',
-    priority: 'medium',
-    dueDate: ''
-  });
+  const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
 
   const isEditing = Boolean(id);
+  const taskForCurrentId = currentTaskId === id ? currentTask : null;
 
   useEffect(() => {
+    setErrors({});
+    dispatch(clearCurrentTask());
     if (isEditing) {
       dispatch(fetchTask(id));
+    } else {
+      setFormData(emptyFormData);
     }
-  }, [dispatch, id]);
+    return () => {
+      dispatch(clearCurrentTask());
+    };
+  }, [dispatch, id, isEditing]);
 
   useEffect(() => {
-    if (currentTask && isEditing) {
+    if (taskForCurrentId && isEditing) {
       setFormData({
-        title: currentTask.title,
-        description: currentTask.description,
-        status: currentTask.status,
-        priority: currentTask.priority,
-        dueDate: currentTask.dueDate ? new Date(currentTask.dueDate).toISOString().split('T')[0] : ''
+        title: taskForCurrentId.title,
+        description: taskForCurrentId.description,
+        status: taskForCurrentId.status,
+        priority: taskForCurrentId.priority,
+        dueDate: taskForCurrentId.dueDate ? new Date(taskForCurrentId.dueDate).toISOString().split('T')[0] : ''
       });
     }
-  }, [currentTask, isEditing]);
+  }, [taskForCurrentId, isEditing]);
 
   const validate = () => {
     const newErrors = {};
@@ -77,7 +93,7 @@ export default function TaskForm() {
 
     const submitData = {
       ...formData,
-      dueDate: formData.dueDate || undefined
+      dueDate: formData.dueDate || (isEditing && taskForCurrentId?.dueDate ? null : undefined)
     };
 
     try {
@@ -94,10 +110,27 @@ export default function TaskForm() {
     }
   };
 
-  if (isEditing && taskLoading && !currentTask) {
+  if (isEditing && !taskForCurrentId && !currentTaskError) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <LoadingSpinner size="lg" />
+      </div>
+    );
+  }
+
+  if (isEditing && currentTaskError) {
+    return (
+      <div className="error-state" role="alert">
+        <h1 className="error-state-title">Unable to load this task</h1>
+        <p className="error-state-description">{currentTaskError}</p>
+        <div className="flex gap-3">
+          <button type="button" className="btn-primary" onClick={() => dispatch(fetchTask(id))}>
+            Try again
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => navigate('/tasks')}>
+            Back to tasks
+          </button>
+        </div>
       </div>
     );
   }
@@ -125,7 +158,7 @@ export default function TaskForm() {
             className={`input ${errors.title ? 'input-error' : ''}`}
             aria-invalid={errors.title ? 'true' : 'false'}
             aria-describedby={errors.title ? 'title-error' : undefined}
-            disabled={loading}
+            disabled={mutationLoading}
           />
           {errors.title && <p id="title-error" className="form-error" role="alert">{errors.title}</p>}
         </div>
@@ -143,7 +176,7 @@ export default function TaskForm() {
             className={`textarea ${errors.description ? 'input-error' : ''}`}
             aria-invalid={errors.description ? 'true' : 'false'}
             aria-describedby={errors.description ? 'description-error' : 'description-hint'}
-            disabled={loading}
+            disabled={mutationLoading}
           />
           {errors.description && <p id="description-error" className="form-error" role="alert">{errors.description}</p>}
           <p id="description-hint" className="form-hint">{formData.description.length}/1000 characters</p>
@@ -158,7 +191,7 @@ export default function TaskForm() {
               value={formData.status}
               onChange={handleChange}
               className="select"
-              disabled={loading}
+              disabled={mutationLoading}
             >
               {statusOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -174,7 +207,7 @@ export default function TaskForm() {
               value={formData.priority}
               onChange={handleChange}
               className="select"
-              disabled={loading}
+              disabled={mutationLoading}
             >
               {priorityOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -192,26 +225,28 @@ export default function TaskForm() {
             value={formData.dueDate}
             onChange={handleChange}
             className="input"
-            disabled={loading}
-            min={new Date().toISOString().split('T')[0]}
+            disabled={mutationLoading}
+            min={isEditing ? undefined : new Date().toISOString().split('T')[0]}
           />
         </div>
+
+        {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end space-y-3 sm:space-y-0 sm:space-x-4 pt-4 border-t border-neutral-200">
           <button
             type="button"
             onClick={() => navigate(-1)}
             className="btn-secondary"
-            disabled={loading}
+            disabled={mutationLoading}
           >
             Cancel
           </button>
           <button
             type="submit"
             className="btn-primary"
-            disabled={loading}
+            disabled={mutationLoading}
           >
-            {loading ? <LoadingSpinner size="sm" /> : (isEditing ? 'Update Task' : 'Create Task')}
+            {mutationLoading ? <LoadingSpinner size="sm" /> : (isEditing ? 'Update Task' : 'Create Task')}
           </button>
         </div>
       </form>

@@ -2,16 +2,20 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '../services/api';
 
 const getRequestError = (error) => {
+  const status = error?.response?.status;
   const message = error?.response?.data?.message;
   if (typeof message === 'string') {
-    return { message };
+    return { message, status };
   }
 
   if (!error?.response) {
-    return { message: 'Unable to reach the server. Please try again.' };
+    return { message: 'Unable to reach the server. Please try again.', status };
   }
 
-  return { message: `Request failed with status ${error.response.status}. Please try again.` };
+  return {
+    message: `Request failed with status ${status}. Please try again.`,
+    status
+  };
 };
 
 export const register = createAsyncThunk('auth/register', async (userData, { rejectWithValue }) => {
@@ -34,28 +38,50 @@ export const login = createAsyncThunk('auth/login', async (userData, { rejectWit
 
 export const logout = createAsyncThunk('auth/logout', async (_, { rejectWithValue }) => {
   try {
-    const response = await api.get('/auth/logout');
+    const response = await api.post('/auth/logout');
     return response.data;
   } catch (error) {
     return rejectWithValue(getRequestError(error));
   }
 });
 
-export const getMe = createAsyncThunk('auth/getMe', async (_, { rejectWithValue }) => {
-  try {
-    const response = await api.get('/auth/me');
-    return response.data;
-  } catch (error) {
-    return rejectWithValue(getRequestError(error));
+export const getMe = createAsyncThunk(
+  'auth/getMe',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await api.get('/auth/me');
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(getRequestError(error));
+    }
+  },
+  {
+    condition: (_, { getState }) => !getState().auth.sessionCheckStarted
   }
-});
+);
 
 const initialState = {
   user: null,
-  token: localStorage.getItem('token'),
   isAuthenticated: false,
+  sessionStatus: 'checking',
+  sessionCheckStarted: false,
   loading: false,
   error: null
+};
+
+const setAuthenticatedUser = (state, user) => {
+  state.loading = false;
+  state.isAuthenticated = true;
+  state.sessionStatus = 'authenticated';
+  state.sessionCheckStarted = true;
+  state.user = user;
+  state.error = null;
+};
+
+const clearAuthenticatedUser = (state) => {
+  state.isAuthenticated = false;
+  state.user = null;
+  state.sessionStatus = 'unauthenticated';
 };
 
 const authSlice = createSlice({
@@ -64,6 +90,15 @@ const authSlice = createSlice({
   reducers: {
     clearError: (state) => {
       state.error = null;
+    },
+    resetSessionCheck: (state) => {
+      state.sessionStatus = 'checking';
+      state.sessionCheckStarted = false;
+      state.error = null;
+    },
+    sessionExpired: (state) => {
+      clearAuthenticatedUser(state);
+      state.sessionCheckStarted = true;
     }
   },
   extraReducers: (builder) => {
@@ -73,11 +108,7 @@ const authSlice = createSlice({
         state.error = null;
       })
       .addCase(register.fulfilled, (state, action) => {
-        state.loading = false;
-        state.isAuthenticated = true;
-        state.user = action.payload.user;
-        state.token = action.payload.token;
-        localStorage.setItem('token', action.payload.token);
+        setAuthenticatedUser(state, action.payload.user);
       })
       .addCase(register.rejected, (state, action) => {
         state.loading = false;
@@ -88,39 +119,47 @@ const authSlice = createSlice({
         state.error = null;
       })
       .addCase(login.fulfilled, (state, action) => {
-        state.loading = false;
-        state.isAuthenticated = true;
-        state.user = action.payload.user;
-        state.token = action.payload.token;
-        localStorage.setItem('token', action.payload.token);
+        setAuthenticatedUser(state, action.payload.user);
       })
       .addCase(login.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload?.message || 'Login failed';
       })
+      .addCase(logout.pending, (state) => {
+        clearAuthenticatedUser(state);
+        state.sessionCheckStarted = true;
+        state.error = null;
+      })
       .addCase(logout.fulfilled, (state) => {
-        state.isAuthenticated = false;
-        state.user = null;
-        state.token = null;
-        localStorage.removeItem('token');
+        clearAuthenticatedUser(state);
+        state.sessionCheckStarted = true;
+      })
+      .addCase(logout.rejected, (state, action) => {
+        clearAuthenticatedUser(state);
+        state.sessionCheckStarted = true;
+        state.error = action.payload?.message || 'Logout failed';
       })
       .addCase(getMe.pending, (state) => {
-        state.loading = true;
+        state.sessionStatus = 'checking';
+        state.sessionCheckStarted = true;
+        state.error = null;
       })
       .addCase(getMe.fulfilled, (state, action) => {
-        state.loading = false;
-        state.isAuthenticated = true;
-        state.user = action.payload.data;
+        setAuthenticatedUser(state, action.payload.data);
       })
-      .addCase(getMe.rejected, (state) => {
-        state.loading = false;
-        state.isAuthenticated = false;
-        state.user = null;
-        state.token = null;
-        localStorage.removeItem('token');
+      .addCase(getMe.rejected, (state, action) => {
+        state.sessionCheckStarted = true;
+        if (action.payload?.status === 401) {
+          clearAuthenticatedUser(state);
+          state.error = null;
+          return;
+        }
+
+        state.sessionStatus = 'unavailable';
+        state.error = action.payload?.message || 'Unable to verify your session.';
       });
   }
 });
 
-export const { clearError } = authSlice.actions;
+export const { clearError, resetSessionCheck, sessionExpired } = authSlice.actions;
 export default authSlice.reducer;
