@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import Task from '../models/Task.js';
+import TaskComment from '../models/TaskComment.js';
+import TaskActivity from '../models/TaskActivity.js';
 import Project from '../models/Project.js';
 import Workspace from '../models/Workspace.js';
 import WorkspaceMembership from '../models/WorkspaceMembership.js';
@@ -249,6 +251,7 @@ export const createTask = async (req, res, next) => {
 
     const taskData = {
       ...payload,
+      completedAt: payload.status === 'completed' ? new Date() : null,
       user: req.user.id,
       workspace: resolved.workspace || null,
       project: resolved.project ?? null
@@ -375,6 +378,17 @@ export const updateTask = async (req, res, next) => {
     }
 
     const effectiveWorkspace = payload.workspace !== undefined ? payload.workspace : result.task.workspace;
+    const workspaceChanged = (
+      payload.workspace !== undefined &&
+      String(payload.workspace || '') !== String(result.task.workspace || '')
+    );
+
+    if (workspaceChanged) {
+      if (payload.project === undefined && result.task.project) payload.project = null;
+      if (payload.assignee === undefined && result.task.assignee) payload.assignee = null;
+      if (payload.parentTask === undefined && result.task.parentTask) payload.parentTask = null;
+      if (payload.dependencies === undefined && result.task.dependencies?.length) payload.dependencies = [];
+    }
 
     if (Array.isArray(payload.labels)) {
       payload.labels = [...new Set(payload.labels.map((l) => l.trim().toLowerCase()).filter(Boolean))];
@@ -452,10 +466,21 @@ export const updateTask = async (req, res, next) => {
     const previousPriority = result.task.priority;
     const previousAssignee = result.task.assignee?.toString() || null;
 
+    if (payload.status && payload.status !== previousStatus) {
+      payload.completedAt = payload.status === 'completed' ? new Date() : null;
+    }
+    if (payload.reminderAt !== undefined) {
+      const nextTime = payload.reminderAt ? new Date(payload.reminderAt).getTime() : null;
+      const prevTime = result.task.reminderAt ? new Date(result.task.reminderAt).getTime() : null;
+      if (nextTime !== prevTime) {
+        payload.reminderSentAt = null;
+      }
+    }
+
     const task = await Task.findByIdAndUpdate(
       result.task._id,
       payload,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (payload.status && payload.status !== previousStatus) {
@@ -539,6 +564,12 @@ export const deleteTask = async (req, res, next) => {
     }
 
     await Task.findByIdAndDelete(result.task._id);
+    await Promise.all([
+      TaskComment.deleteMany({ task: result.task._id }),
+      TaskActivity.deleteMany({ task: result.task._id }),
+      Task.updateMany({ parentTask: result.task._id }, { $set: { parentTask: null } }),
+      Task.updateMany({ dependencies: result.task._id }, { $pull: { dependencies: result.task._id } })
+    ]);
     if (result.task.workspace) {
       emitWorkspaceEvent(result.task.workspace, 'task:deleted', { taskId: result.task._id.toString() });
     }

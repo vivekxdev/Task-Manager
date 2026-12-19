@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { login } from '../store/authSlice';
-import toast from 'react-hot-toast';
+import AuthLayout from '../components/auth/AuthLayout';
 import LoadingSpinner from '../components/LoadingSpinner';
+import toast from 'react-hot-toast';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { loading, error } = useAppSelector(state => state.auth);
+  const { loading, error } = useAppSelector((state) => state.auth);
 
   const validate = () => {
     const newErrors = {};
@@ -25,7 +28,7 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (loading || !validate()) return;
 
     try {
       await dispatch(login({ email: email.trim().toLowerCase(), password })).unwrap();
@@ -37,81 +40,99 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-neutral-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        <div className="text-center">
-          <Link to="/" className="inline-block">
-            <h1 className="text-3xl font-bold text-primary-600">TaskFlow Pro</h1>
+    <AuthLayout
+      title="Sign in to your account"
+      subtitle="Enter your email and password to continue to your workspace."
+      footer={(
+        <>
+          Don&apos;t have an account?{' '}
+          <Link to="/register" className="font-semibold text-primary-600 hover:text-primary-700 transition-colors">
+            Create an account
           </Link>
-          <h2 className="mt-6 text-2xl font-bold text-neutral-900">Sign in to your account</h2>
-          <p className="mt-2 text-sm text-neutral-600">
-            Or{' '}
-            <Link to="/register" className="font-medium text-primary-600 hover:text-primary-500">
-              create a new account
-            </Link>
-          </p>
+        </>
+      )}
+    >
+      <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+        {error && (
+          <div className="bg-danger-50 border border-danger-200 text-danger-700 px-3.5 py-2.5 rounded-lg text-sm" role="alert">
+            {error}
+          </div>
+        )}
+
+        <div className="form-group">
+          <label htmlFor="email" className="label">Email address</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            placeholder="you@company.com"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.email) setErrors((prev) => ({ ...prev, email: null }));
+            }}
+            className={`input ${errors.email ? 'input-error' : ''}`}
+            aria-invalid={errors.email ? 'true' : 'false'}
+            aria-describedby={errors.email ? 'email-error' : undefined}
+            disabled={loading}
+          />
+          {errors.email && (
+            <p id="email-error" className="form-error text-xs" role="alert">{errors.email}</p>
+          )}
         </div>
 
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          {error && (
-            <div className="bg-danger-50 border border-danger-200 text-danger-700 px-4 py-3 rounded-lg text-sm" role="alert">
-              {error}
-            </div>
-          )}
-
-          <div className="space-y-4">
-            <div className="form-group">
-              <label htmlFor="email" className="label">Email address</label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={`input ${errors.email ? 'input-error' : ''}`}
-                aria-invalid={errors.email ? 'true' : 'false'}
-                aria-describedby={errors.email ? 'email-error' : undefined}
-                disabled={loading}
-              />
-              {errors.email && (
-                <p id="email-error" className="form-error" role="alert">{errors.email}</p>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="password" className="label">Password</label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={`input ${errors.password ? 'input-error' : ''}`}
-                aria-invalid={errors.password ? 'true' : 'false'}
-                aria-describedby={errors.password ? 'password-error' : undefined}
-                disabled={loading}
-              />
-              {errors.password && (
-                <p id="password-error" className="form-error" role="alert">{errors.password}</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full btn-primary py-3"
+        <div className="form-group">
+          <div className="flex items-center justify-between mb-1.5">
+            <label htmlFor="password" className="label mb-0">Password</label>
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-primary-600 hover:text-primary-700 transition-colors"
             >
-              {loading ? <LoadingSpinner size="sm" /> : 'Sign in'}
+              Forgot password?
+            </Link>
+          </div>
+          <div className="relative">
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: null }));
+              }}
+              className={`input pr-10 ${errors.password ? 'input-error' : ''}`}
+              aria-invalid={errors.password ? 'true' : 'false'}
+              aria-describedby={errors.password ? 'password-error' : undefined}
+              disabled={loading}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600 rounded"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <EyeSlashIcon className="w-4 h-4" /> : <EyeIcon className="w-4 h-4" />}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+          {errors.password && (
+            <p id="password-error" className="form-error text-xs" role="alert">{errors.password}</p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full btn-primary py-2.5"
+        >
+          {loading ? <LoadingSpinner size="sm" /> : 'Sign in'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

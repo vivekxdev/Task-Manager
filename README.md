@@ -183,6 +183,10 @@ npm --prefix frontend run build
 | POST | `/api/auth/login` | Login user |
 | POST | `/api/auth/logout` | Logout user and clear the session cookie |
 | GET | `/api/auth/me` | Get current user |
+| PUT | `/api/auth/me` | Update current user display name |
+| PUT | `/api/auth/password` | Change password & revoke existing JWT sessions |
+| POST | `/api/auth/forgot-password` | Request single-use password reset link (generic response) |
+| POST | `/api/auth/reset-password` | Reset password with token & revoke existing JWT sessions |
 
 ### Tasks
 | Method | Endpoint | Description |
@@ -259,6 +263,14 @@ traffic.
 | AI_API_KEY | Optional AI provider API key (never exposed to frontend) |
 | AI_MODEL | Optional AI model name (`gpt-4o-mini` / `gemini-2.0-flash` defaults) |
 | AI_BASE_URL | Optional custom base URL for OpenAI/Gemini-compatible APIs |
+| EMAIL_PROVIDER | Optional email delivery provider (`resend` or `sendgrid`) |
+| EMAIL_API_KEY | Optional email provider API key (never exposed to frontend) |
+| EMAIL_FROM | Verified sender address for password reset & reminder emails |
+| APP_URL | Public frontend base URL for password reset links |
+| PASSWORD_RESET_TOKEN_MINUTES | Password reset token TTL in minutes (`5–60`, default `20`) |
+| FORGOT_PASSWORD_RATE_LIMIT_MAX | Max reset requests per 15m per IP (default `5`) |
+| RESET_PASSWORD_RATE_LIMIT_MAX | Max reset submissions per 15m per IP (default `10`) |
+| DEV_EMAIL_OUTBOX_FILE | Dev-only optional local JSON file capturing outgoing emails |
 
 ## Docker & Full-Stack Deployment
 

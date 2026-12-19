@@ -135,9 +135,28 @@ export const rejectInvitation = createAsyncThunk('workspaces/rejectInvitation', 
   }
 });
 
+const ACTIVE_WS_KEY = 'taskflow_active_workspace';
+
+const readStoredWorkspaceId = () => {
+  try {
+    return window.localStorage.getItem(ACTIVE_WS_KEY) || null;
+  } catch {
+    return null;
+  }
+};
+
+const writeStoredWorkspaceId = (id) => {
+  try {
+    if (id) window.localStorage.setItem(ACTIVE_WS_KEY, id);
+    else window.localStorage.removeItem(ACTIVE_WS_KEY);
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+};
+
 const initialState = {
   workspaces: [],
-  activeWorkspaceId: null,
+  activeWorkspaceId: readStoredWorkspaceId(),
   members: [],
   workspaceInvitations: [],
   myInvitations: [],
@@ -152,9 +171,17 @@ const workspaceSlice = createSlice({
   initialState,
   reducers: {
     setActiveWorkspace: (state, action) => {
+      if (state.activeWorkspaceId !== action.payload) {
+        state.members = [];
+        state.workspaceInvitations = [];
+      }
       state.activeWorkspaceId = action.payload;
+      writeStoredWorkspaceId(action.payload);
     },
-    clearWorkspaceState: () => initialState
+    clearWorkspaceState: () => {
+      writeStoredWorkspaceId(null);
+      return { ...initialState, activeWorkspaceId: null };
+    }
   },
   extraReducers: (builder) => {
     builder
@@ -169,6 +196,7 @@ const workspaceSlice = createSlice({
         if (!stillExists) {
           const defaultWs = state.workspaces.find((w) => w.isDefault) || state.workspaces[0];
           state.activeWorkspaceId = defaultWs ? defaultWs.id : null;
+          writeStoredWorkspaceId(state.activeWorkspaceId);
         }
       })
       .addCase(fetchWorkspaces.rejected, (state, action) => {
@@ -178,6 +206,9 @@ const workspaceSlice = createSlice({
       .addCase(createWorkspace.fulfilled, (state, action) => {
         state.workspaces.push(action.payload);
         state.activeWorkspaceId = action.payload.id;
+        state.members = [];
+        state.workspaceInvitations = [];
+        writeStoredWorkspaceId(action.payload.id);
       })
       .addCase(updateWorkspace.fulfilled, (state, action) => {
         const idx = state.workspaces.findIndex((w) => w.id === action.payload.id);

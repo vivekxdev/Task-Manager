@@ -23,6 +23,8 @@ export const createApp = ({ rateLimits } = {}) => {
   const resolvedLimits = rateLimits || getDefaultRateLimitConfig();
   const loginLimiter = createRateLimiter(resolvedLimits.login);
   const registerLimiter = createRateLimiter(resolvedLimits.register);
+  const forgotPasswordLimiter = createRateLimiter(resolvedLimits.forgotPassword);
+  const resetPasswordLimiter = createRateLimiter(resolvedLimits.resetPassword);
   const apiLimiter = createRateLimiter(resolvedLimits.api);
 
   app.disable('x-powered-by');
@@ -38,7 +40,13 @@ export const createApp = ({ rateLimits } = {}) => {
   }));
   app.use(rejectUnsafeQueryKeys);
 
-  app.use('/api/auth', createAuthRoutes({ loginLimiter, registerLimiter, apiLimiter }));
+  app.use('/api/auth', createAuthRoutes({
+    loginLimiter,
+    registerLimiter,
+    forgotPasswordLimiter,
+    resetPasswordLimiter,
+    apiLimiter
+  }));
   app.use('/api/tasks', apiLimiter, taskRoutes);
   app.use('/api/workspaces', apiLimiter, workspaceRoutes);
   app.use('/api/invitations', apiLimiter, invitationRoutes);

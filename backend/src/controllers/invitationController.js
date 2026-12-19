@@ -187,7 +187,7 @@ export const acceptInvitation = async (req, res, next) => {
     await WorkspaceMembership.findOneAndUpdate(
       { workspace: workspace._id, user: req.user._id },
       { $setOnInsert: { role: invitation.role } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     invitation.status = 'accepted';

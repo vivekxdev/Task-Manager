@@ -64,6 +64,14 @@ const taskSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  reminderSentAt: {
+    type: Date,
+    default: null
+  },
+  completedAt: {
+    type: Date,
+    default: null
+  },
   attachments: [{
     publicId: { type: String, required: true, trim: true, maxlength: 200 },
     url: { type: String, required: true, trim: true, maxlength: 1000 },
@@ -85,5 +93,7 @@ taskSchema.index({ project: 1, status: 1 });
 taskSchema.index({ assignee: 1, status: 1 });
 taskSchema.index({ parentTask: 1 });
 taskSchema.index({ workspace: 1, labels: 1 });
+taskSchema.index({ workspace: 1, completedAt: -1 });
+taskSchema.index({ reminderAt: 1, reminderSentAt: 1, status: 1 });
 
 export default mongoose.model('Task', taskSchema);

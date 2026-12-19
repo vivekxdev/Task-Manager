@@ -58,7 +58,7 @@ export const ensurePersonalWorkspace = async (user) => {
     await WorkspaceMembership.findOneAndUpdate(
       { workspace: workspace._id, user: user._id },
       { $setOnInsert: { role: 'admin' } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   } else {
     const membership = await WorkspaceMembership.findOne({

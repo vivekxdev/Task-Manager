@@ -88,11 +88,31 @@ export const validateEnv = (env = process.env) => {
     errors.push(error.message);
   }
 
-  for (const name of ['LOGIN_RATE_LIMIT_MAX', 'REGISTER_RATE_LIMIT_MAX', 'API_RATE_LIMIT_MAX']) {
+  for (const name of [
+    'LOGIN_RATE_LIMIT_MAX',
+    'REGISTER_RATE_LIMIT_MAX',
+    'FORGOT_PASSWORD_RATE_LIMIT_MAX',
+    'RESET_PASSWORD_RATE_LIMIT_MAX',
+    'API_RATE_LIMIT_MAX'
+  ]) {
     try {
       parsePositiveIntegerEnv(env[name], 1, name);
     } catch (error) {
       errors.push(error.message);
+    }
+  }
+
+  if (env.PASSWORD_RESET_TOKEN_MINUTES !== undefined && env.PASSWORD_RESET_TOKEN_MINUTES !== '') {
+    const minutes = Number(env.PASSWORD_RESET_TOKEN_MINUTES);
+    if (!Number.isFinite(minutes) || minutes < 5 || minutes > 60) {
+      errors.push('PASSWORD_RESET_TOKEN_MINUTES must be between 5 and 60');
+    }
+  }
+
+  if (env.EMAIL_PROVIDER !== undefined && env.EMAIL_PROVIDER !== '') {
+    const provider = String(env.EMAIL_PROVIDER).trim().toLowerCase();
+    if (!['resend', 'sendgrid'].includes(provider)) {
+      errors.push('EMAIL_PROVIDER must be resend or sendgrid');
     }
   }
 

@@ -111,12 +111,15 @@ export const createProject = async (req, res, next) => {
       });
     }
 
+    const isArchived = status === 'archived';
     const project = await Project.create({
       workspace: req.workspace._id,
       name,
       description,
       status,
       deadline,
+      isArchived,
+      archivedAt: isArchived ? new Date() : null,
       members: validMembers.length > 0 ? validMembers : [req.user._id],
       createdBy: req.user._id
     });
@@ -201,7 +204,7 @@ export const updateProject = async (req, res, next) => {
     const updated = await Project.findByIdAndUpdate(
       project._id,
       updates,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).populate('members', 'name email');
 
     const statsMap = await getProjectTaskStatsMap([updated._id]);
@@ -219,7 +222,7 @@ export const archiveProject = async (req, res, next) => {
     const project = await Project.findOneAndUpdate(
       { _id: req.params.projectId, workspace: req.workspace._id },
       { status: 'archived', isArchived: true, archivedAt: new Date() },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!project) {

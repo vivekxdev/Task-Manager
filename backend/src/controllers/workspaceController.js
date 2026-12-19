@@ -2,8 +2,10 @@ import Workspace from '../models/Workspace.js';
 import WorkspaceMembership from '../models/WorkspaceMembership.js';
 import WorkspaceInvitation from '../models/WorkspaceInvitation.js';
 import Project from '../models/Project.js';
+import Task from '../models/Task.js';
 import User from '../models/User.js';
 import { ensurePersonalWorkspace } from '../services/workspaceService.js';
+import { evictUserFromWorkspace } from '../realtime/socketServer.js';
 
 const formatWorkspace = (workspace, role, { isDefault = false, memberCount = 0, projectCount = 0 } = {}) => ({
   id: workspace._id.toString(),
@@ -127,7 +129,7 @@ export const updateWorkspace = async (req, res, next) => {
     const updated = await Workspace.findByIdAndUpdate(
       req.workspace._id,
       updates,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     const [memberCount, projectCount] = await Promise.all([
@@ -235,6 +237,13 @@ export const updateMemberRole = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Member not found' });
     }
 
+    if (target.user.toString() === req.workspace.owner.toString() && role !== 'admin') {
+      return res.status(400).json({
+        success: false,
+        message: 'Workspace owner must remain an admin'
+      });
+    }
+
     if (target.role === 'admin' && role !== 'admin') {
       const adminCount = await WorkspaceMembership.countDocuments({
         workspace: req.workspace._id,
@@ -283,6 +292,13 @@ export const removeMember = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Member not found' });
     }
 
+    if (target.user.toString() === req.workspace.owner.toString()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Workspace owner cannot be removed from the workspace'
+      });
+    }
+
     if (target.role === 'admin') {
       const adminCount = await WorkspaceMembership.countDocuments({
         workspace: req.workspace._id,
@@ -301,10 +317,15 @@ export const removeMember = async (req, res, next) => {
       { workspace: req.workspace._id },
       { $pull: { members: target.user } }
     );
+    await Task.updateMany(
+      { workspace: req.workspace._id, assignee: target.user },
+      { $set: { assignee: null } }
+    );
     await User.updateOne(
       { _id: target.user, defaultWorkspace: req.workspace._id },
       { $set: { defaultWorkspace: null } }
     );
+    await evictUserFromWorkspace(req.workspace._id, target.user);
 
     return res.status(200).json({
       success: true,

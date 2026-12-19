@@ -198,10 +198,25 @@ export const addAttachment = async (req, res, next) => {
       return res.status(auth.status).json({ success: false, message: auth.message });
     }
 
+    if ((auth.task.attachments || []).length >= 20) {
+      return res.status(400).json({
+        success: false,
+        message: 'A task cannot have more than 20 attachments'
+      });
+    }
+
     if (!isAllowedAttachmentUrl(req.body.url)) {
       return res.status(400).json({
         success: false,
         message: 'Attachment URL must be a valid HTTPS Cloudinary asset URL'
+      });
+    }
+
+    const expectedPrefix = `taskflow-pro/tasks/${auth.task._id}/`;
+    if (process.env.CLOUDINARY_CLOUD_NAME && !String(req.body.publicId || '').startsWith(expectedPrefix)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid attachment publicId for this task'
       });
     }
 

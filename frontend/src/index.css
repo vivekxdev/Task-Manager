@@ -17,7 +17,8 @@
 
   body {
     font-family: theme('fontFamily.sans');
-    @apply bg-neutral-50 text-neutral-900 antialiased;
+    @apply bg-[#f7f8fa] text-neutral-900 antialiased;
+    overflow-x: clip;
   }
 
   ::selection {
@@ -156,10 +157,6 @@
     @apply px-4 py-3 text-base;
   }
 
-  .input-error {
-    @apply border-danger-500 focus:border-danger-500 focus:ring-danger-500/20;
-  }
-
   .textarea {
     @apply input resize-y min-h-[100px];
   }
@@ -243,12 +240,12 @@
      CARDS
      ======================================== */
   .card {
-    @apply bg-white rounded-xl border border-neutral-200 shadow-sm
-           overflow-hidden transition-shadow duration-200;
+    @apply bg-white rounded-xl border border-neutral-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]
+           overflow-hidden transition-all duration-200;
   }
 
   .card-hover {
-    @apply card hover:shadow-md;
+    @apply card hover:border-neutral-300/90 hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)];
   }
 
   .card-interactive {

@@ -22,48 +22,72 @@ export const getPublicAiStatus = (env = process.env) => {
   };
 };
 
+const normalizeBaseUrl = (value, fallback) => (value || fallback).replace(/\/+$/, '');
+
+const toProviderError = (status, message) => {
+  const err = new Error(message);
+  if (status === 429) err.statusCode = 429;
+  else if (status >= 400 && status < 600) err.statusCode = 502;
+  else err.statusCode = 502;
+  return err;
+};
+
 const callOpenAi = async ({ apiKey, model, baseUrl, systemPrompt, userPrompt }, fetchImpl = fetch) => {
-  const endpoint = `${baseUrl || 'https://api.openai.com/v1'}/chat/completions`;
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt }
-      ],
-      temperature: 0.4
-    }),
-    signal: AbortSignal.timeout(20_000)
-  });
+  const endpoint = `${normalizeBaseUrl(baseUrl, 'https://api.openai.com/v1')}/chat/completions`;
+  let response;
+  try {
+    response = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        temperature: 0.4
+      }),
+      signal: AbortSignal.timeout(20_000)
+    });
+  } catch (error) {
+    const err = new Error(error?.name === 'TimeoutError' ? 'AI provider request timed out' : 'Unable to reach AI provider');
+    err.statusCode = error?.name === 'TimeoutError' ? 504 : 502;
+    throw err;
+  }
 
   if (!response.ok) {
-    throw new Error(`AI provider request failed with status ${response.status}`);
+    throw toProviderError(response.status, `AI provider request failed with status ${response.status}`);
   }
   const data = await response.json();
   return data?.choices?.[0]?.message?.content?.trim() || '';
 };
 
 const callGemini = async ({ apiKey, model, baseUrl, systemPrompt, userPrompt }, fetchImpl = fetch) => {
-  const root = baseUrl || 'https://generativelanguage.googleapis.com/v1beta';
+  const root = normalizeBaseUrl(baseUrl, 'https://generativelanguage.googleapis.com/v1beta');
   const endpoint = `${root}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        { role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }
-      ]
-    }),
-    signal: AbortSignal.timeout(20_000)
-  });
+  let response;
+  try {
+    response = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          { role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }
+        ]
+      }),
+      signal: AbortSignal.timeout(20_000)
+    });
+  } catch (error) {
+    const err = new Error(error?.name === 'TimeoutError' ? 'AI provider request timed out' : 'Unable to reach AI provider');
+    err.statusCode = error?.name === 'TimeoutError' ? 504 : 502;
+    throw err;
+  }
 
   if (!response.ok) {
-    throw new Error(`AI provider request failed with status ${response.status}`);
+    throw toProviderError(response.status, `AI provider request failed with status ${response.status}`);
   }
   const data = await response.json();
   return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';

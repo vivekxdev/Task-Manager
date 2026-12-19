@@ -60,6 +60,24 @@ export const getMe = createAsyncThunk(
   }
 );
 
+export const updateProfile = createAsyncThunk('auth/updateProfile', async (payload, { rejectWithValue }) => {
+  try {
+    const response = await api.put('/auth/me', payload);
+    return response.data;
+  } catch (error) {
+    return rejectWithValue(getRequestError(error));
+  }
+});
+
+export const changePassword = createAsyncThunk('auth/changePassword', async (payload, { rejectWithValue }) => {
+  try {
+    const response = await api.put('/auth/password', payload);
+    return response.data;
+  } catch (error) {
+    return rejectWithValue(getRequestError(error));
+  }
+});
+
 const initialState = {
   user: null,
   isAuthenticated: false,
@@ -157,6 +175,34 @@ const authSlice = createSlice({
 
         state.sessionStatus = 'unavailable';
         state.error = action.payload?.message || 'Unable to verify your session.';
+      })
+      .addCase(updateProfile.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateProfile.fulfilled, (state, action) => {
+        state.loading = false;
+        state.user = action.payload.data;
+        state.error = null;
+      })
+      .addCase(updateProfile.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload?.message || 'Failed to update profile';
+      })
+      .addCase(changePassword.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(changePassword.fulfilled, (state, action) => {
+        state.loading = false;
+        if (action.payload?.user) {
+          state.user = action.payload.user;
+        }
+        state.error = null;
+      })
+      .addCase(changePassword.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload?.message || 'Failed to change password';
       });
   }
 });

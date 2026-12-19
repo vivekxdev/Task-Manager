@@ -11,8 +11,11 @@ import { fetchMembers, fetchWorkspaces } from '../store/workspaceSlice';
 import { fetchTasks } from '../store/taskSlice';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
-import LoadingSpinner from '../components/LoadingSpinner';
+import { CalendarIcon, ClipboardDocumentListIcon, PencilIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import PageHeader from '../components/ui/PageHeader';
+import { StatusBadge, UserAvatar } from '../components/ui/Badges';
+import { CardSkeleton, EmptyState, ErrorState, TaskGridSkeleton } from '../components/ui/Feedback';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TaskCard from '../components/TaskCard';
 
 export default function ProjectDetails() {
@@ -34,6 +37,8 @@ export default function ProjectDetails() {
   const [deadline, setDeadline] = useState('');
   const [selectedMembers, setSelectedMembers] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
+  const [archiving, setArchiving] = useState(false);
 
   useEffect(() => {
     if (workspaces.length === 0) {
@@ -90,70 +95,110 @@ export default function ProjectDetails() {
     }
   };
 
-  const handleArchive = async () => {
-    if (!window.confirm(`Archive "${currentProject?.name}"?`)) return;
+  const handleConfirmArchive = async () => {
+    setArchiving(true);
     try {
       await dispatch(archiveProject({ workspaceId: activeWorkspaceId, projectId })).unwrap();
       toast.success('Project archived');
       navigate('/projects');
     } catch (err) {
       toast.error(err?.message || 'Failed to archive project');
+    } finally {
+      setArchiving(false);
     }
   };
 
   if (detailLoading) {
-    return <div className="flex justify-center py-12"><LoadingSpinner size="lg" /></div>;
-  }
-
-  if (detailError || !currentProject) {
     return (
-      <div className="error-state card" role="alert">
-        <h1 className="error-state-title">Unable to load project</h1>
-        <p className="error-state-description">{detailError || 'Project not found'}</p>
-        <Link to="/projects" className="btn-primary">Back to Projects</Link>
+      <div className="space-y-6">
+        <CardSkeleton lines={3} />
+        <TaskGridSkeleton count={3} />
       </div>
     );
   }
 
+  if (detailError || !currentProject) {
+    return (
+      <div className="card">
+        <ErrorState
+          title="Unable to load project"
+          description={detailError || 'Project not found'}
+          action={<Link to="/projects" className="btn-primary btn-sm">Back to Projects</Link>}
+        />
+      </div>
+    );
+  }
+
+  const progress = currentProject.stats?.progress || 0;
+
   return (
     <div className="space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-neutral-900">{currentProject.name}</h1>
-            <span className="badge-primary capitalize">{currentProject.status.replace('_', ' ')}</span>
-          </div>
-          {currentProject.description && (
-            <p className="mt-1 text-sm text-neutral-600 max-w-2xl">{currentProject.description}</p>
-          )}
-          <p className="mt-2 text-xs text-neutral-500">
-            Progress: {currentProject.stats?.progress || 0}% ({currentProject.stats?.completedTasks || 0}/{currentProject.stats?.totalTasks || 0} completed)
-            {currentProject.deadline && ` · Due ${format(new Date(currentProject.deadline), 'MMM d, yyyy')}`}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/tasks/new?project=${currentProject.id}`} className="btn-primary btn-sm">
-            <PlusIcon className="w-4 h-4" />
-            Add Task
-          </Link>
-          {canManage && (
-            <>
-              <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(!editing)}>
-                {editing ? 'Cancel Edit' : 'Edit Project'}
-              </button>
-              {!currentProject.isArchived && (
-                <button type="button" className="btn-danger-outline btn-sm" onClick={handleArchive}>
-                  <TrashIcon className="w-4 h-4" />
-                  Archive
+      <PageHeader
+        title={currentProject.name}
+        backTo="/projects"
+        backLabel="Back to projects"
+        badge={<StatusBadge status={currentProject.status} />}
+        subtitle={currentProject.description || undefined}
+        actions={(
+          <>
+            <Link to={`/tasks/new?project=${currentProject.id}`} className="btn-primary btn-sm">
+              <PlusIcon className="w-4 h-4" />
+              Add Task
+            </Link>
+            {canManage && (
+              <>
+                <button type="button" className="btn-outline btn-sm bg-white" onClick={() => setEditing(!editing)}>
+                  <PencilIcon className="w-4 h-4" />
+                  {editing ? 'Cancel Edit' : 'Edit Project'}
                 </button>
-              )}
-            </>
-          )}
+                {!currentProject.isArchived && (
+                  <button type="button" className="btn-danger-outline btn-sm" onClick={() => setConfirmArchiveOpen(true)}>
+                    <TrashIcon className="w-4 h-4" />
+                    Archive
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        )}
+      />
+
+      {/* Project Overview Strip */}
+      <section className="card p-5 grid grid-cols-1 md:grid-cols-3 gap-5 items-center" aria-label="Project summary">
+        <div className="space-y-1.5 md:col-span-2">
+          <div className="flex items-center justify-between text-xs font-medium text-neutral-500">
+            <span>Progress: {progress}% ({currentProject.stats?.completedTasks || 0}/{currentProject.stats?.totalTasks || 0} completed)</span>
+            {currentProject.deadline && (
+              <span className="inline-flex items-center gap-1">
+                <CalendarIcon className="w-3.5 h-3.5" />
+                Due {format(new Date(currentProject.deadline), 'MMM d, yyyy')}
+              </span>
+            )}
+          </div>
+          <div className="h-2.5 bg-neutral-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${progress === 100 ? 'bg-success-500' : 'bg-primary-600'}`}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
         </div>
-      </header>
+        <div className="flex items-center md:justify-end gap-2">
+          <span className="text-xs font-medium text-neutral-500">Team:</span>
+          <div className="flex -space-x-2">
+            {(currentProject.members || []).slice(0, 5).map((m) => {
+              const memberName = typeof m === 'object' ? m.name : 'Member';
+              const memberKey = typeof m === 'object' ? m.id : m;
+              return <UserAvatar key={memberKey} name={memberName} size="sm" className="ring-2 ring-white" />;
+            })}
+          </div>
+          <span className="text-xs text-neutral-500 tabular-nums">
+            {currentProject.members?.length || 0}
+          </span>
+        </div>
+      </section>
 
       {editing && canManage && (
-        <section className="card p-6" aria-label="Edit project">
+        <section className="card p-6 animate-slide-down" aria-label="Edit project">
           <form onSubmit={handleSave} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="form-group">
@@ -183,7 +228,7 @@ export default function ProjectDetails() {
               <legend className="label">Assigned Members</legend>
               <div className="flex flex-wrap gap-3">
                 {members.map((member) => (
-                  <label key={member.userId} className="inline-flex items-center gap-2 text-sm text-neutral-700">
+                  <label key={member.userId} className="inline-flex items-center gap-2 text-sm text-neutral-700 cursor-pointer">
                     <input
                       type="checkbox"
                       className="checkbox"
@@ -195,9 +240,9 @@ export default function ProjectDetails() {
                 ))}
               </div>
             </fieldset>
-            <div className="flex justify-end gap-2">
-              <button type="button" className="btn-secondary" onClick={() => setEditing(false)}>Cancel</button>
-              <button type="submit" className="btn-primary" disabled={saving}>
+            <div className="flex justify-end gap-2 pt-2 border-t border-neutral-100">
+              <button type="button" className="btn-outline btn-sm" onClick={() => setEditing(false)}>Cancel</button>
+              <button type="submit" className="btn-primary btn-sm" disabled={saving}>
                 {saving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
@@ -206,16 +251,21 @@ export default function ProjectDetails() {
       )}
 
       <section className="space-y-4" aria-label="Project tasks">
-        <h2 className="text-lg font-semibold text-neutral-900">Tasks ({tasks.length})</h2>
+        <h2 className="text-base font-semibold text-neutral-900">Tasks ({tasks.length})</h2>
         {tasksLoading ? (
-          <div className="flex justify-center py-8"><LoadingSpinner /></div>
+          <TaskGridSkeleton count={3} />
         ) : tasks.length === 0 ? (
-          <div className="card empty-state">
-            <h3 className="empty-state-title">No tasks in this project yet</h3>
-            <p className="empty-state-description">Add a task to start tracking progress.</p>
-            <Link to={`/tasks/new?project=${currentProject.id}`} className="btn-primary">
-              Add First Task
-            </Link>
+          <div className="card">
+            <EmptyState
+              icon={ClipboardDocumentListIcon}
+              title="No tasks in this project yet"
+              description="Add a task to start tracking progress."
+              action={(
+                <Link to={`/tasks/new?project=${currentProject.id}`} className="btn-primary btn-sm">
+                  Add First Task
+                </Link>
+              )}
+            />
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -225,6 +275,16 @@ export default function ProjectDetails() {
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={confirmArchiveOpen}
+        title="Archive project"
+        description={`Archive "${currentProject.name}"? It will be hidden unless you enable "Show archived".`}
+        confirmLabel="Archive"
+        loading={archiving}
+        onConfirm={handleConfirmArchive}
+        onCancel={() => setConfirmArchiveOpen(false)}
+      />
     </div>
   );
 }

@@ -87,8 +87,11 @@ const notificationSlice = createSlice({
   initialState,
   reducers: {
     notificationReceived: (state, action) => {
-      state.items.unshift(action.payload);
-      if (!action.payload.read) state.unreadCount += 1;
+      const incoming = action.payload;
+      if (!incoming) return;
+      if (incoming.id && state.items.some((item) => item.id === incoming.id)) return;
+      state.items.unshift(incoming);
+      if (!incoming.read) state.unreadCount += 1;
     },
     setSocketConnected: (state, action) => {
       state.connected = Boolean(action.payload);

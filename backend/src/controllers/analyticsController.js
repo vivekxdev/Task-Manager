@@ -21,10 +21,13 @@ export const getAnalyticsOverview = async (req, res, next) => {
       projectMatch = { workspace: wsObjectId, isArchived: false };
     }
 
+    const rawDays = Number(req.query.days);
+    const rangeDays = [7, 14, 30, 90].includes(rawDays) ? rawDays : 7;
+
     const now = new Date();
-    const sevenDaysAgo = new Date(now);
-    sevenDaysAgo.setUTCHours(0, 0, 0, 0);
-    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+    const rangeStart = new Date(now);
+    rangeStart.setUTCHours(0, 0, 0, 0);
+    rangeStart.setUTCDate(rangeStart.getUTCDate() - (rangeDays - 1));
 
     const [
       [summaryRaw = {}],
@@ -62,7 +65,7 @@ export const getAnalyticsOverview = async (req, res, next) => {
           }
         }
       ]),
-      Project.find(projectMatch).select('_id name status').limit(20).lean(),
+      Project.find(projectMatch).select('_id name status').sort({ updatedAt: -1 }).limit(20).lean(),
       Task.aggregate([
         { $match: { ...taskMatch, project: { $ne: null } } },
         {
@@ -113,10 +116,21 @@ export const getAnalyticsOverview = async (req, res, next) => {
         .limit(10)
         .lean(),
       Task.aggregate([
-        { $match: { ...taskMatch, status: 'completed', updatedAt: { $gte: sevenDaysAgo } } },
+        {
+          $match: {
+            ...taskMatch,
+            status: 'completed'
+          }
+        },
+        {
+          $addFields: {
+            completionDate: { $ifNull: ['$completedAt', '$updatedAt'] }
+          }
+        },
+        { $match: { completionDate: { $gte: rangeStart } } },
         {
           $group: {
-            _id: { $dateToString: { format: '%Y-%m-%d', date: '$updatedAt' } },
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$completionDate' } },
             completed: { $sum: 1 }
           }
         }
@@ -142,9 +156,9 @@ export const getAnalyticsOverview = async (req, res, next) => {
 
     const trendMap = new Map(trendAgg.map((r) => [r._id, r.completed]));
     const completionTrend = [];
-    for (let i = 0; i < 7; i += 1) {
-      const d = new Date(sevenDaysAgo);
-      d.setUTCDate(sevenDaysAgo.getUTCDate() + i);
+    for (let i = 0; i < rangeDays; i += 1) {
+      const d = new Date(rangeStart);
+      d.setUTCDate(rangeStart.getUTCDate() + i);
       const key = d.toISOString().split('T')[0];
       completionTrend.push({ date: key.slice(5), completed: trendMap.get(key) || 0 });
     }

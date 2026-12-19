@@ -25,6 +25,29 @@ const userSchema = new mongoose.Schema({
     minlength: [6, 'Password must be at least 6 characters'],
     select: false
   },
+  tokenVersion: {
+    type: Number,
+    default: 0
+  },
+  passwordChangedAt: {
+    type: Date,
+    default: null
+  },
+  passwordResetTokenHash: {
+    type: String,
+    default: null,
+    select: false
+  },
+  passwordResetExpiresAt: {
+    type: Date,
+    default: null,
+    select: false
+  },
+  passwordResetUsedAt: {
+    type: Date,
+    default: null,
+    select: false
+  },
   defaultWorkspace: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Workspace',
@@ -56,9 +79,11 @@ userSchema.methods.matchPassword = async function(enteredPassword) {
 };
 
 userSchema.methods.getSignedJwtToken = function() {
-  return jwt.sign({ id: this._id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE || '1d'
-  });
+  return jwt.sign(
+    { id: this._id, tv: this.tokenVersion || 0 },
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRE || '1d' }
+  );
 };
 
 export default mongoose.model('User', userSchema);

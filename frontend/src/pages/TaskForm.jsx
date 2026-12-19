@@ -4,8 +4,10 @@ import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { createTask, updateTask, fetchTask, clearCurrentTask } from '../store/taskSlice';
 import { fetchProjects } from '../store/projectSlice';
 import { fetchMembers } from '../store/workspaceSlice';
-import toast from 'react-hot-toast';
+import PageHeader from '../components/ui/PageHeader';
+import { CardSkeleton, ErrorState } from '../components/ui/Feedback';
 import LoadingSpinner from '../components/LoadingSpinner';
+import toast from 'react-hot-toast';
 
 const statusOptions = [
   { value: 'todo', label: 'To Do' },
@@ -32,6 +34,14 @@ const emptyFormData = {
   reminderAt: ''
 };
 
+const toLocalDatetimeInput = (isoString) => {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '';
+  const offset = d.getTimezoneOffset() * 60_000;
+  return new Date(d.getTime() - offset).toISOString().slice(0, 16);
+};
+
 export default function TaskForm() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -43,9 +53,9 @@ export default function TaskForm() {
     currentTaskError,
     mutationLoading,
     mutationError
-  } = useAppSelector(state => state.tasks);
-  const { activeWorkspaceId, members } = useAppSelector(state => state.workspaces);
-  const { projects } = useAppSelector(state => state.projects);
+  } = useAppSelector((state) => state.tasks);
+  const { activeWorkspaceId, members } = useAppSelector((state) => state.workspaces);
+  const { projects } = useAppSelector((state) => state.projects);
 
   const [formData, setFormData] = useState(emptyFormData);
   const [errors, setErrors] = useState({});
@@ -85,7 +95,7 @@ export default function TaskForm() {
         project: taskForCurrentId.project || '',
         assignee: taskForCurrentId.assignee || '',
         labelsText: Array.isArray(taskForCurrentId.labels) ? taskForCurrentId.labels.join(', ') : '',
-        reminderAt: taskForCurrentId.reminderAt ? new Date(taskForCurrentId.reminderAt).toISOString().slice(0, 16) : ''
+        reminderAt: toLocalDatetimeInput(taskForCurrentId.reminderAt)
       });
     }
   }, [taskForCurrentId, isEditing]);
@@ -102,9 +112,9 @@ export default function TaskForm() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: null }));
+      setErrors((prev) => ({ ...prev, [name]: null }));
     }
   };
 
@@ -163,209 +173,231 @@ export default function TaskForm() {
 
   if (isEditing && !taskForCurrentId && !currentTaskError) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <LoadingSpinner size="lg" />
+      <div className="max-w-3xl mx-auto space-y-6">
+        <CardSkeleton lines={6} />
       </div>
     );
   }
 
   if (isEditing && currentTaskError) {
     return (
-      <div className="error-state" role="alert">
-        <h1 className="error-state-title">Unable to load this task</h1>
-        <p className="error-state-description">{currentTaskError}</p>
-        <div className="flex gap-3">
-          <button type="button" className="btn-primary" onClick={() => dispatch(fetchTask(id))}>
-            Try again
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => navigate('/tasks')}>
-            Back to tasks
-          </button>
-        </div>
+      <div className="max-w-3xl mx-auto card">
+        <ErrorState
+          title="Unable to load this task"
+          description={currentTaskError}
+          onRetry={() => dispatch(fetchTask(id))}
+          action={(
+            <button type="button" className="btn-outline btn-sm" onClick={() => navigate('/tasks')}>
+              Back to tasks
+            </button>
+          )}
+        />
       </div>
     );
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-neutral-900">{isEditing ? 'Edit Task' : 'Create Task'}</h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          {isEditing ? 'Update your task details' : 'Fill in the details to create a new task'}
-        </p>
-      </div>
+    <div className="max-w-3xl mx-auto space-y-6">
+      <PageHeader
+        title={isEditing ? 'Edit Task' : 'Create Task'}
+        subtitle={isEditing ? 'Update task details, scheduling, and assignments.' : 'Add a new task with clear ownership and timelines.'}
+        backTo={isEditing ? `/tasks/${id}` : '/tasks'}
+        backLabel={isEditing ? 'Back to task' : 'Back to tasks'}
+      />
 
-      <form onSubmit={handleSubmit} className="card p-6 space-y-6">
-        <div className="form-group">
-          <label htmlFor="title" className="label label-required">Title</label>
-          <input
-            id="title"
-            name="title"
-            type="text"
-            required
-            maxLength={100}
-            value={formData.title}
-            onChange={handleChange}
-            className={`input ${errors.title ? 'input-error' : ''}`}
-            aria-invalid={errors.title ? 'true' : 'false'}
-            aria-describedby={errors.title ? 'title-error' : undefined}
-            disabled={mutationLoading}
-          />
-          {errors.title && <p id="title-error" className="form-error" role="alert">{errors.title}</p>}
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="description" className="label label-required">Description</label>
-          <textarea
-            id="description"
-            name="description"
-            required
-            maxLength={1000}
-            rows={4}
-            value={formData.description}
-            onChange={handleChange}
-            className={`textarea ${errors.description ? 'input-error' : ''}`}
-            aria-invalid={errors.description ? 'true' : 'false'}
-            aria-describedby={errors.description ? 'description-error' : 'description-hint'}
-            disabled={mutationLoading}
-          />
-          {errors.description && <p id="description-error" className="form-error" role="alert">{errors.description}</p>}
-          <p id="description-hint" className="form-hint">{formData.description.length}/1000 characters</p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+      <form onSubmit={handleSubmit} className="card divide-y divide-neutral-100">
+        {/* Core details */}
+        <div className="p-6 space-y-5">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-400">Task Details</h2>
           <div className="form-group">
-            <label htmlFor="status" className="label">Status</label>
-            <select
-              id="status"
-              name="status"
-              value={formData.status}
+            <label htmlFor="title" className="label label-required">Title</label>
+            <input
+              id="title"
+              name="title"
+              type="text"
+              required
+              maxLength={100}
+              placeholder="e.g. Ship onboarding checklist"
+              value={formData.title}
               onChange={handleChange}
-              className="select"
+              className={`input ${errors.title ? 'input-error' : ''}`}
+              aria-invalid={errors.title ? 'true' : 'false'}
+              aria-describedby={errors.title ? 'title-error' : undefined}
               disabled={mutationLoading}
-            >
-              {statusOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
+            />
+            {errors.title && <p id="title-error" className="form-error" role="alert">{errors.title}</p>}
           </div>
 
           <div className="form-group">
-            <label htmlFor="priority" className="label">Priority</label>
-            <select
-              id="priority"
-              name="priority"
-              value={formData.priority}
+            <label htmlFor="description" className="label label-required">Description</label>
+            <textarea
+              id="description"
+              name="description"
+              required
+              maxLength={1000}
+              rows={4}
+              placeholder="Describe the goal, acceptance criteria, or links..."
+              value={formData.description}
               onChange={handleChange}
-              className="select"
+              className={`textarea ${errors.description ? 'input-error' : ''}`}
+              aria-invalid={errors.description ? 'true' : 'false'}
+              aria-describedby={errors.description ? 'description-error' : 'description-hint'}
               disabled={mutationLoading}
-            >
-              {priorityOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
+            />
+            {errors.description && <p id="description-error" className="form-error" role="alert">{errors.description}</p>}
+            <p id="description-hint" className="form-hint text-right text-xs tabular-nums">
+              {formData.description.length}/1000 characters
+            </p>
           </div>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="dueDate" className="label">Due Date (Optional)</label>
-          <input
-            id="dueDate"
-            name="dueDate"
-            type="date"
-            value={formData.dueDate}
-            onChange={handleChange}
-            className="input"
-            disabled={mutationLoading}
-            min={isEditing ? undefined : new Date().toISOString().split('T')[0]}
-          />
-        </div>
-
-        {projects.length > 0 && (
-          <div className="form-group">
-            <label htmlFor="project" className="label">Project (Optional)</label>
-            <select
-              id="project"
-              name="project"
-              value={formData.project}
-              onChange={handleChange}
-              className="select"
-              disabled={mutationLoading}
-            >
-              <option value="">No project</option>
-              {projects.map((proj) => (
-                <option key={proj.id} value={proj.id}>{proj.name}</option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          {members.length > 0 && (
+        {/* Status, Priority, Schedule */}
+        <div className="p-6 space-y-5">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-400">Classification &amp; Schedule</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="form-group">
-              <label htmlFor="assignee" className="label">Assignee (Optional)</label>
+              <label htmlFor="status" className="label">Status</label>
               <select
-                id="assignee"
-                name="assignee"
-                value={formData.assignee}
+                id="status"
+                name="status"
+                value={formData.status}
                 onChange={handleChange}
                 className="select"
                 disabled={mutationLoading}
               >
-                <option value="">Unassigned</option>
-                {members.map((member) => (
-                  <option key={member.userId} value={member.userId}>{member.name}</option>
+                {statusOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
             </div>
-          )}
+
+            <div className="form-group">
+              <label htmlFor="priority" className="label">Priority</label>
+              <select
+                id="priority"
+                name="priority"
+                value={formData.priority}
+                onChange={handleChange}
+                className="select"
+                disabled={mutationLoading}
+              >
+                {priorityOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="dueDate" className="label">Due Date (Optional)</label>
+              <input
+                id="dueDate"
+                name="dueDate"
+                type="date"
+                value={formData.dueDate}
+                onChange={handleChange}
+                className="input"
+                disabled={mutationLoading}
+                min={isEditing ? undefined : new Date().toISOString().split('T')[0]}
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="reminderAt" className="label">Reminder (Optional)</label>
+              <input
+                id="reminderAt"
+                name="reminderAt"
+                type="datetime-local"
+                value={formData.reminderAt}
+                onChange={handleChange}
+                className="input"
+                disabled={mutationLoading}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Workspace Relations & Labels */}
+        <div className="p-6 space-y-5">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-400">Organization</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {projects.length > 0 && (
+              <div className="form-group">
+                <label htmlFor="project" className="label">Project (Optional)</label>
+                <select
+                  id="project"
+                  name="project"
+                  value={formData.project}
+                  onChange={handleChange}
+                  className="select"
+                  disabled={mutationLoading}
+                >
+                  <option value="">No project</option>
+                  {projects.map((proj) => (
+                    <option key={proj.id} value={proj.id}>{proj.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {members.length > 0 && (
+              <div className="form-group">
+                <label htmlFor="assignee" className="label">Assignee (Optional)</label>
+                <select
+                  id="assignee"
+                  name="assignee"
+                  value={formData.assignee}
+                  onChange={handleChange}
+                  className="select"
+                  disabled={mutationLoading}
+                >
+                  <option value="">Unassigned</option>
+                  {members.map((member) => (
+                    <option key={member.userId} value={member.userId}>{member.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
 
           <div className="form-group">
-            <label htmlFor="reminderAt" className="label">Reminder (Optional)</label>
+            <label htmlFor="labelsText" className="label">Labels (Optional, comma-separated)</label>
             <input
-              id="reminderAt"
-              name="reminderAt"
-              type="datetime-local"
-              value={formData.reminderAt}
+              id="labelsText"
+              name="labelsText"
+              type="text"
+              value={formData.labelsText}
               onChange={handleChange}
+              placeholder="backend, bug, q1"
               className="input"
               disabled={mutationLoading}
             />
           </div>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="labelsText" className="label">Labels (Optional, comma-separated)</label>
-          <input
-            id="labelsText"
-            name="labelsText"
-            type="text"
-            value={formData.labelsText}
-            onChange={handleChange}
-            placeholder="backend, bug, q1"
-            className="input"
-            disabled={mutationLoading}
-          />
-        </div>
-
-        {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
-
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end space-y-3 sm:space-y-0 sm:space-x-4 pt-4 border-t border-neutral-200">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="btn-secondary"
-            disabled={mutationLoading}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={mutationLoading}
-          >
-            {mutationLoading ? <LoadingSpinner size="sm" /> : (isEditing ? 'Update Task' : 'Create Task')}
-          </button>
+        {/* Footer actions */}
+        <div className="px-6 py-4 bg-neutral-50/70 space-y-3">
+          {mutationError && (
+            <p className="bg-danger-50 border border-danger-200 text-danger-700 px-3.5 py-2.5 rounded-lg text-sm" role="alert">
+              {mutationError}
+            </p>
+          )}
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="btn-outline"
+              disabled={mutationLoading}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={mutationLoading}
+            >
+              {mutationLoading ? <LoadingSpinner size="sm" /> : (isEditing ? 'Update Task' : 'Create Task')}
+            </button>
+          </div>
         </div>
       </form>
     </div>

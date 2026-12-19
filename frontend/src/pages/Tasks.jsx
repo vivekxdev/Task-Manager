@@ -3,8 +3,17 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { fetchTasks, setFilters, clearFilters, updateTask } from '../store/taskSlice';
 import toast from 'react-hot-toast';
-import { PlusIcon, MagnifyingGlassIcon, FunnelIcon, XCircleIcon } from '@heroicons/react/24/outline';
-import LoadingSpinner from '../components/LoadingSpinner';
+import {
+  PlusIcon,
+  MagnifyingGlassIcon,
+  FunnelIcon,
+  XCircleIcon,
+  ListBulletIcon,
+  ViewColumnsIcon,
+  CalendarDaysIcon
+} from '@heroicons/react/24/outline';
+import PageHeader from '../components/ui/PageHeader';
+import { EmptyState, ErrorState, TaskGridSkeleton } from '../components/ui/Feedback';
 import TaskCard from '../components/TaskCard';
 import KanbanBoard from '../components/KanbanBoard';
 import TaskCalendar from '../components/TaskCalendar';
@@ -40,6 +49,12 @@ const sortOptions = [
   { value: 'status', label: 'Status' }
 ];
 
+const VIEW_MODES = [
+  { id: 'list', label: 'List', icon: ListBulletIcon },
+  { id: 'kanban', label: 'Kanban', icon: ViewColumnsIcon },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDaysIcon }
+];
+
 const getSafePage = (value) => {
   const page = Number(value);
   return Number.isSafeInteger(page) && page > 0 ? String(page) : '1';
@@ -48,10 +63,21 @@ const getSafePage = (value) => {
 export default function Tasks() {
   const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useAppDispatch();
-  const { tasks, pagination, loading, error, listStatus, listRequestKey } = useAppSelector(state => state.tasks);
+  const { tasks, pagination, loading, error, listStatus, listRequestKey } = useAppSelector((state) => state.tasks);
   const [localSearch, setLocalSearch] = useState(searchParams.get('search') || '');
   const [showFilters, setShowFilters] = useState(false);
-  const [viewMode, setViewMode] = useState('list');
+  const [viewMode, setViewMode] = useState(() => {
+    const paramView = searchParams.get('view');
+    if (['list', 'kanban', 'calendar'].includes(paramView)) return paramView;
+    try {
+      const saved = window.localStorage.getItem('taskflow_tasks_view');
+      if (['list', 'kanban', 'calendar'].includes(saved)) return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'list';
+  });
+
   const queryString = searchParams.toString();
   const requestParams = useMemo(() => {
     const currentParams = new URLSearchParams(queryString);
@@ -75,6 +101,14 @@ export default function Tasks() {
   }, [dispatch, requestParams]);
 
   useEffect(() => {
+    const onLiveTaskEvent = () => {
+      dispatch(fetchTasks(requestParams));
+    };
+    window.addEventListener('taskflow:task-event', onLiveTaskEvent);
+    return () => window.removeEventListener('taskflow:task-event', onLiveTaskEvent);
+  }, [dispatch, requestParams]);
+
+  useEffect(() => {
     if (
       listStatus !== 'succeeded' ||
       listRequestKey !== JSON.stringify(requestParams)
@@ -87,6 +121,15 @@ export default function Tasks() {
       setSearchParams(params, { replace: true });
     }
   }, [listRequestKey, listStatus, pagination.totalPages, requestParams, searchParams, setSearchParams]);
+
+  const handleViewChange = (mode) => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem('taskflow_tasks_view', mode);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const handleSearchChange = (e) => {
     setLocalSearch(e.target.value);
@@ -133,8 +176,7 @@ export default function Tasks() {
 
   const handleClearFilters = () => {
     setLocalSearch('');
-    const params = new URLSearchParams();
-    setSearchParams(params);
+    setSearchParams(new URLSearchParams());
     dispatch(clearFilters());
   };
 
@@ -162,39 +204,40 @@ export default function Tasks() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-neutral-900">Tasks</h1>
-          <p className="mt-1 text-sm text-neutral-500">Manage and organize your work</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="btn-group" role="group" aria-label="Task view mode">
-            {[
-              { id: 'list', label: 'List' },
-              { id: 'kanban', label: 'Kanban' },
-              { id: 'calendar', label: 'Calendar' }
-            ].map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                aria-pressed={viewMode === mode.id}
-                onClick={() => setViewMode(mode.id)}
-                className={`btn btn-sm ${viewMode === mode.id ? 'bg-primary-600 text-white' : 'bg-white text-neutral-700 hover:bg-neutral-50'}`}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-          <Link to="/tasks/new" className="btn-primary">
-            <PlusIcon className="w-5 h-5" />
-            New Task
-          </Link>
-        </div>
-      </header>
+      <PageHeader
+        title="Tasks"
+        subtitle="Manage, filter, drag, and schedule work across views."
+        actions={(
+          <>
+            <div className="btn-group bg-white" role="group" aria-label="Task view mode">
+              {VIEW_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  aria-pressed={viewMode === mode.id}
+                  onClick={() => handleViewChange(mode.id)}
+                  className={`btn btn-sm ${
+                    viewMode === mode.id
+                      ? 'bg-primary-600 text-white hover:bg-primary-700'
+                      : 'bg-white text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
+                  }`}
+                >
+                  <mode.icon className="w-4 h-4 hidden sm:block" aria-hidden="true" />
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            <Link to="/tasks/new" className="btn-primary btn-sm sm:btn">
+              <PlusIcon className="w-4 h-4" aria-hidden="true" />
+              New Task
+            </Link>
+          </>
+        )}
+      />
 
       <section className="card" aria-label="Task filters and search">
-        <div className="card-header">
-          <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-4">
+        <div className="card-header bg-white">
+          <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" aria-hidden="true" />
               <input
@@ -223,36 +266,38 @@ export default function Tasks() {
                 </button>
               )}
             </div>
-            <button type="submit" className="btn-primary">
-              Search
-            </button>
-            <div className="flex items-center space-x-2 sm:hidden">
-              <button
-                type="button"
-                onClick={() => setShowFilters(!showFilters)}
-                aria-expanded={showFilters}
-                aria-controls="task-filters-panel"
-                className="btn-secondary flex items-center gap-2"
-              >
-                <FunnelIcon className="w-5 h-5" />
-                Filters
+            <div className="flex items-center gap-2">
+              <button type="submit" className="btn-primary flex-1 sm:flex-none">
+                Search
               </button>
+              <div className="flex items-center space-x-2 sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowFilters(!showFilters)}
+                  aria-expanded={showFilters}
+                  aria-controls="task-filters-panel"
+                  className="btn-outline flex items-center gap-2"
+                >
+                  <FunnelIcon className="w-4 h-4" />
+                  Filters
+                </button>
+              </div>
             </div>
           </form>
         </div>
 
         <div
           id="task-filters-panel"
-          className={`border-t border-neutral-200 ${showFilters ? 'block' : 'hidden'} sm:block animate-slide-down`}
+          className={`border-t border-neutral-100 bg-neutral-50/60 ${showFilters ? 'block' : 'hidden'} sm:block animate-slide-down`}
         >
-          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 items-end">
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
             <div>
-              <label htmlFor="status" className="label">Status</label>
+              <label htmlFor="status" className="label text-xs">Status</label>
               <select
                 id="status"
                 value={currentStatus}
                 onChange={(e) => handleFilterChange('status', e.target.value)}
-                className="select"
+                className="select input-sm bg-white"
               >
                 {statusOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -260,12 +305,12 @@ export default function Tasks() {
               </select>
             </div>
             <div>
-              <label htmlFor="priority" className="label">Priority</label>
+              <label htmlFor="priority" className="label text-xs">Priority</label>
               <select
                 id="priority"
                 value={currentPriority}
                 onChange={(e) => handleFilterChange('priority', e.target.value)}
-                className="select"
+                className="select input-sm bg-white"
               >
                 {priorityOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -273,12 +318,12 @@ export default function Tasks() {
               </select>
             </div>
             <div>
-              <label htmlFor="overdue" className="label">Due</label>
+              <label htmlFor="overdue" className="label text-xs">Due</label>
               <select
                 id="overdue"
                 value={currentOverdue}
                 onChange={(e) => handleFilterChange('overdue', e.target.value)}
-                className="select"
+                className="select input-sm bg-white"
               >
                 {overdueOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -286,12 +331,12 @@ export default function Tasks() {
               </select>
             </div>
             <div>
-              <label htmlFor="sortBy" className="label">Sort By</label>
+              <label htmlFor="sortBy" className="label text-xs">Sort By</label>
               <select
                 id="sortBy"
                 value={currentSortBy}
                 onChange={(e) => handleSortChange('sortBy', e.target.value)}
-                className="select"
+                className="select input-sm bg-white"
               >
                 {sortOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -299,12 +344,12 @@ export default function Tasks() {
               </select>
             </div>
             <div>
-              <label htmlFor="sortOrder" className="label">Order</label>
+              <label htmlFor="sortOrder" className="label text-xs">Order</label>
               <select
                 id="sortOrder"
                 value={currentSortOrder}
                 onChange={(e) => handleSortChange('sortOrder', e.target.value)}
-                className="select"
+                className="select input-sm bg-white"
               >
                 <option value="asc">Ascending</option>
                 <option value="desc">Descending</option>
@@ -314,38 +359,30 @@ export default function Tasks() {
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="btn-secondary w-full xl:w-auto justify-center flex items-center gap-2"
+                className="btn-outline btn-sm w-full xl:w-auto justify-center flex items-center gap-1.5 bg-white"
               >
-                <XCircleIcon className="w-5 h-5" />
+                <XCircleIcon className="w-4 h-4" />
                 Clear
               </button>
             )}
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="p-4 sm:p-5">
           {loading && tasks.length > 0 && (
-            <p className="mb-4 text-sm text-neutral-500" role="status">Updating tasks...</p>
+            <p className="mb-4 text-xs font-medium text-primary-600" role="status">Updating tasks...</p>
           )}
           {loading && tasks.length === 0 ? (
-            <div className="flex items-center justify-center min-h-[300px]">
-              <LoadingSpinner size="lg" />
-            </div>
+            <TaskGridSkeleton count={6} />
           ) : error ? (
-            <div className="error-state" role="alert">
-              <h3 className="error-state-title">Unable to load tasks</h3>
-              <p className="error-state-description">{error}</p>
-              <button
-                type="button"
-                onClick={() => dispatch(fetchTasks(requestParams))}
-                className="btn-primary"
-              >
-                Try again
-              </button>
-            </div>
+            <ErrorState
+              title="Unable to load tasks"
+              description={error}
+              onRetry={() => dispatch(fetchTasks(requestParams))}
+            />
           ) : tasks.length > 0 ? (
             <>
-              <p className="mb-4 text-sm text-neutral-700" aria-live="polite">
+              <p className="mb-4 text-xs font-medium text-neutral-500 tabular-nums" aria-live="polite">
                 Showing {Math.min((pagination.page - 1) * pagination.limit + 1, pagination.total)} to{' '}
                 {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} tasks
               </p>
@@ -354,7 +391,7 @@ export default function Tasks() {
               ) : viewMode === 'calendar' ? (
                 <TaskCalendar tasks={tasks} />
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {tasks.map((task) => (
                     <TaskCard key={task._id} task={task} />
                   ))}
@@ -362,27 +399,29 @@ export default function Tasks() {
               )}
 
               {pagination.totalPages > 0 && (
-                <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-4 border-t border-neutral-200">
-                  <div className="text-sm text-neutral-700">
+                <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-4 border-t border-neutral-100">
+                  <div className="text-xs font-medium text-neutral-500 tabular-nums">
                     {pagination.total} total task{pagination.total === 1 ? '' : 's'}
                   </div>
                   {pagination.totalPages > 1 && (
-                    <nav className="flex items-center space-x-2" aria-label="Pagination">
+                    <nav className="flex items-center gap-2" aria-label="Pagination">
                       <button
+                        type="button"
                         onClick={() => handlePageChange(pagination.page - 1)}
                         disabled={loading || pagination.page <= 1}
-                        className="btn-secondary text-sm"
+                        className="btn-outline btn-sm"
                         aria-label="Previous page"
                       >
                         Previous
                       </button>
-                      <span className="px-3 text-sm text-neutral-500" aria-current="page">
+                      <span className="px-3 text-xs font-medium text-neutral-600 tabular-nums" aria-current="page">
                         Page {pagination.page} of {pagination.totalPages}
                       </span>
                       <button
+                        type="button"
                         onClick={() => handlePageChange(pagination.page + 1)}
                         disabled={loading || pagination.page >= pagination.totalPages}
-                        className="btn-secondary text-sm"
+                        className="btn-outline btn-sm"
                         aria-label="Next page"
                       >
                         Next
@@ -393,26 +432,32 @@ export default function Tasks() {
               )}
             </>
           ) : (
-            <div className="empty-state py-12">
-              <MagnifyingGlassIcon className="empty-state-icon" />
-              <h3 className="empty-state-title">{listStatus === 'succeeded' ? 'No tasks found' : 'Loading tasks'}</h3>
-              <p className="empty-state-description">
-                {listStatus === 'succeeded'
+            <EmptyState
+              icon={MagnifyingGlassIcon}
+              title={listStatus === 'succeeded' ? 'No tasks found' : 'Loading tasks'}
+              description={
+                listStatus === 'succeeded'
                   ? (hasActiveFilters ? 'Try changing your search or filters.' : 'Get started by creating your first task.')
-                  : 'Your tasks will appear here when they are ready.'}
-              </p>
-              {listStatus === 'succeeded' && pagination.total === 0 && (
-                <p className="text-sm text-neutral-600">0 tasks</p>
-              )}
-              {listStatus === 'succeeded' && !hasActiveFilters && (
-                <div className="empty-state-action">
-                  <Link to="/tasks/new" className="btn-primary inline-flex items-center">
-                    <PlusIcon className="w-5 h-5" />
-                    Create your first task
-                  </Link>
+                  : 'Your tasks will appear here when they are ready.'
+              }
+              action={listStatus === 'succeeded' && (
+                <div className="flex flex-col items-center gap-2">
+                  {pagination.total === 0 && (
+                    <p className="text-xs text-neutral-500">0 tasks</p>
+                  )}
+                  {hasActiveFilters ? (
+                    <button type="button" onClick={handleClearFilters} className="btn-outline btn-sm">
+                      Clear filters
+                    </button>
+                  ) : (
+                    <Link to="/tasks/new" className="btn-primary btn-sm">
+                      <PlusIcon className="w-4 h-4" />
+                      Create your first task
+                    </Link>
+                  )}
                 </div>
               )}
-            </div>
+            />
           )}
         </div>
       </section>

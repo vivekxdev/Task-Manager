@@ -75,6 +75,16 @@ export const getDefaultRateLimitConfig = (env = process.env) => ({
     max: parsePositiveIntegerEnv(env.REGISTER_RATE_LIMIT_MAX, 5, 'REGISTER_RATE_LIMIT_MAX'),
     message: 'Too many registration attempts. Please wait a few minutes and try again.'
   },
+  forgotPassword: {
+    windowMs: DEFAULT_WINDOW_MS,
+    max: parsePositiveIntegerEnv(env.FORGOT_PASSWORD_RATE_LIMIT_MAX, 5, 'FORGOT_PASSWORD_RATE_LIMIT_MAX'),
+    message: 'Too many password reset requests. Please wait a few minutes and try again.'
+  },
+  resetPassword: {
+    windowMs: DEFAULT_WINDOW_MS,
+    max: parsePositiveIntegerEnv(env.RESET_PASSWORD_RATE_LIMIT_MAX, 10, 'RESET_PASSWORD_RATE_LIMIT_MAX'),
+    message: 'Too many password reset attempts. Please wait a few minutes and try again.'
+  },
   api: {
     windowMs: DEFAULT_WINDOW_MS,
     max: parsePositiveIntegerEnv(env.API_RATE_LIMIT_MAX, 300, 'API_RATE_LIMIT_MAX'),

@@ -2,6 +2,7 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
+import Workspace from '../models/Workspace.js';
 import WorkspaceMembership from '../models/WorkspaceMembership.js';
 import { getAllowedOrigins } from '../config/security.js';
 
@@ -84,8 +85,12 @@ export const initSocketServer = (httpServer) => {
         return next(new Error('Unauthorized'));
       }
 
-      const user = await User.findById(decoded.id).select('_id name email');
+      const user = await User.findById(decoded.id).select('_id name email tokenVersion');
       if (!user) {
+        return next(new Error('Unauthorized'));
+      }
+      const tokenVersion = typeof decoded.tv === 'number' ? decoded.tv : 0;
+      if (tokenVersion !== (user.tokenVersion || 0)) {
         return next(new Error('Unauthorized'));
       }
 
@@ -108,6 +113,12 @@ export const initSocketServer = (httpServer) => {
       try {
         if (!mongoose.isObjectIdOrHexString(workspaceId)) {
           if (typeof ack === 'function') ack({ ok: false, message: 'Invalid workspace ID' });
+          return;
+        }
+
+        const workspace = await Workspace.findOne({ _id: workspaceId, isArchived: false }).select('_id');
+        if (!workspace) {
+          if (typeof ack === 'function') ack({ ok: false, message: 'Workspace not found' });
           return;
         }
 
@@ -137,7 +148,9 @@ export const initSocketServer = (httpServer) => {
     });
 
     socket.on('workspace:leave', (workspaceId) => {
+      if (!mongoose.isObjectIdOrHexString(workspaceId)) return;
       const wsKey = String(workspaceId);
+      if (!joinedWorkspaces.has(wsKey)) return;
       socket.leave(`workspace:${wsKey}`);
       joinedWorkspaces.delete(wsKey);
       removePresence(wsKey, socket.user.id, socket.id);
@@ -170,6 +183,27 @@ export const emitUserEvent = (userId, event, payload) => {
 export const emitWorkspaceEvent = (workspaceId, event, payload) => {
   if (!ioInstance || !workspaceId) return;
   ioInstance.to(`workspace:${String(workspaceId)}`).emit(event, payload);
+};
+
+export const evictUserFromWorkspace = async (workspaceId, userId) => {
+  if (!ioInstance || !workspaceId || !userId) return;
+  const wsKey = String(workspaceId);
+  const userKey = String(userId);
+  const roomName = `workspace:${wsKey}`;
+  const sockets = await ioInstance.in(`user:${userKey}`).fetchSockets();
+  for (const sock of sockets) {
+    sock.leave(roomName);
+    removePresence(wsKey, userKey, sock.id);
+  }
+  ioInstance.to(roomName).emit('presence:update', {
+    workspaceId: wsKey,
+    onlineUserIds: getOnlineUserIds(wsKey)
+  });
+};
+
+export const disconnectUserSockets = (userId) => {
+  if (!ioInstance || !userId) return;
+  ioInstance.in(`user:${String(userId)}`).disconnectSockets(true);
 };
 
 export const closeSocketServer = async () => {

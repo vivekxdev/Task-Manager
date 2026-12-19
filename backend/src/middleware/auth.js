@@ -49,6 +49,11 @@ export const protect = async (req, res, next) => {
     return sendUnauthorized(req, res);
   }
 
+  const tokenVersion = typeof decoded.tv === 'number' ? decoded.tv : 0;
+  if (tokenVersion !== (user.tokenVersion || 0)) {
+    return sendUnauthorized(req, res);
+  }
+
   req.user = user;
   return next();
 };

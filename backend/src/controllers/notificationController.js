@@ -47,7 +47,7 @@ export const markNotificationRead = async (req, res, next) => {
     const notification = await Notification.findOneAndUpdate(
       { _id: req.params.id, user: req.user._id },
       { read: true },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!notification) {
       return res.status(404).json({ success: false, message: 'Notification not found' });
@@ -100,7 +100,7 @@ export const updateNotificationPreferences = async (req, res, next) => {
     const user = await User.findByIdAndUpdate(
       req.user._id,
       { $set: updates },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('notificationPreferences');
 
     return res.status(200).json({
