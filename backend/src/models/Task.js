@@ -39,7 +39,40 @@ const taskSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Project',
     default: null
-  }
+  },
+  assignee: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  labels: [{
+    type: String,
+    trim: true,
+    lowercase: true,
+    maxlength: 30
+  }],
+  parentTask: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Task',
+    default: null
+  },
+  dependencies: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Task'
+  }],
+  reminderAt: {
+    type: Date,
+    default: null
+  },
+  attachments: [{
+    publicId: { type: String, required: true, trim: true, maxlength: 200 },
+    url: { type: String, required: true, trim: true, maxlength: 1000 },
+    originalName: { type: String, required: true, trim: true, maxlength: 255 },
+    mimeType: { type: String, default: 'application/octet-stream', maxlength: 120 },
+    size: { type: Number, default: 0, min: 0 },
+    uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    uploadedAt: { type: Date, default: Date.now }
+  }]
 }, { timestamps: true });
 
 taskSchema.index({ user: 1, createdAt: -1 });
@@ -49,5 +82,8 @@ taskSchema.index({ user: 1, dueDate: 1 });
 taskSchema.index({ workspace: 1, createdAt: -1 });
 taskSchema.index({ workspace: 1, project: 1, status: 1 });
 taskSchema.index({ project: 1, status: 1 });
+taskSchema.index({ assignee: 1, status: 1 });
+taskSchema.index({ parentTask: 1 });
+taskSchema.index({ workspace: 1, labels: 1 });
 
 export default mongoose.model('Task', taskSchema);

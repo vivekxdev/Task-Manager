@@ -64,6 +64,74 @@ const projectField = body('project')
   .isMongoId()
   .withMessage('project must be a valid project ID');
 
+const assigneeField = body('assignee')
+  .optional({ nullable: true })
+  .isMongoId()
+  .withMessage('assignee must be a valid user ID');
+
+const labelsField = body('labels')
+  .optional()
+  .isArray({ max: 10 })
+  .withMessage('labels must be an array of up to 10 tags');
+
+const labelItemField = body('labels.*')
+  .optional()
+  .isString()
+  .withMessage('each label must be a string')
+  .bail()
+  .trim()
+  .notEmpty()
+  .withMessage('label cannot be empty')
+  .bail()
+  .isLength({ max: 30 })
+  .withMessage('label cannot exceed 30 characters');
+
+const parentTaskField = body('parentTask')
+  .optional({ nullable: true })
+  .isMongoId()
+  .withMessage('parentTask must be a valid task ID');
+
+const dependenciesField = body('dependencies')
+  .optional()
+  .isArray({ max: 20 })
+  .withMessage('dependencies must be an array of up to 20 task IDs');
+
+const dependencyItemField = body('dependencies.*')
+  .optional()
+  .isMongoId()
+  .withMessage('each dependency must be a valid task ID');
+
+const reminderAtField = body('reminderAt')
+  .optional({ nullable: true })
+  .isISO8601({ strict: true, strictSeparator: true })
+  .withMessage('reminderAt must be a valid ISO-8601 date');
+
+export const commentValidation = [
+  body('content')
+    .isString().withMessage('content must be a string')
+    .bail()
+    .trim()
+    .notEmpty().withMessage('Comment content is required')
+    .bail()
+    .isLength({ max: 2000 }).withMessage('Comment cannot exceed 2000 characters')
+];
+
+export const commentIdValidation = [
+  param('commentId').isMongoId().withMessage('commentId must be a valid comment ID')
+];
+
+export const attachmentIdValidation = [
+  param('attachmentId').isMongoId().withMessage('attachmentId must be a valid attachment ID')
+];
+
+export const attachmentValidation = [
+  body('publicId').isString().trim().notEmpty().isLength({ max: 200 }).withMessage('publicId is required'),
+  body('url').isString().trim().notEmpty().isLength({ max: 1000 }).withMessage('url is required'),
+  body('originalName').isString().trim().notEmpty().isLength({ max: 255 }).withMessage('originalName is required'),
+  body('mimeType').optional().isString().trim().isLength({ max: 120 }),
+  body('size').optional().isInt({ min: 0, max: 25 * 1024 * 1024 }).withMessage('size must be between 0 and 25MB')
+];
+
 const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const hasUnsafeQueryEntry = (obj) => {
@@ -159,6 +227,16 @@ export const listTasksValidation = [
     .optional()
     .isMongoId()
     .withMessage('project must be a valid project ID'),
+  query('assignee')
+    .optional()
+    .isMongoId()
+    .withMessage('assignee must be a valid user ID'),
+  query('label')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 30 })
+    .withMessage('label cannot exceed 30 characters'),
   query('sortBy')
     .optional()
     .isIn(sortableTaskFields)
@@ -181,7 +259,14 @@ export const createTaskValidation = [
   priorityField,
   dueDateField,
   workspaceField,
-  projectField
+  projectField,
+  assigneeField,
+  labelsField,
+  labelItemField,
+  parentTaskField,
+  dependenciesField,
+  dependencyItemField,
+  reminderAtField
 ];
 
 export const updateTaskValidation = [
@@ -192,5 +277,12 @@ export const updateTaskValidation = [
   priorityField,
   dueDateField,
   workspaceField,
-  projectField
+  projectField,
+  assigneeField,
+  labelsField,
+  labelItemField,
+  parentTaskField,
+  dependenciesField,
+  dependencyItemField,
+  reminderAtField
 ];

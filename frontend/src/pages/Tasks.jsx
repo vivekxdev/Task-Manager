@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
-import { fetchTasks, setFilters, clearFilters } from '../store/taskSlice';
+import { fetchTasks, setFilters, clearFilters, updateTask } from '../store/taskSlice';
+import toast from 'react-hot-toast';
 import { PlusIcon, MagnifyingGlassIcon, FunnelIcon, XCircleIcon } from '@heroicons/react/24/outline';
 import LoadingSpinner from '../components/LoadingSpinner';
 import TaskCard from '../components/TaskCard';
+import KanbanBoard from '../components/KanbanBoard';
+import TaskCalendar from '../components/TaskCalendar';
 
 const statusOptions = [
   { value: '', label: 'All Statuses' },
@@ -48,6 +51,7 @@ export default function Tasks() {
   const { tasks, pagination, loading, error, listStatus, listRequestKey } = useAppSelector(state => state.tasks);
   const [localSearch, setLocalSearch] = useState(searchParams.get('search') || '');
   const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState('list');
   const queryString = searchParams.toString();
   const requestParams = useMemo(() => {
     const currentParams = new URLSearchParams(queryString);
@@ -147,6 +151,15 @@ export default function Tasks() {
   const currentSortBy = searchParams.get('sortBy') || 'createdAt';
   const currentSortOrder = searchParams.get('sortOrder') || 'desc';
 
+  const handleKanbanStatusChange = async (taskId, status) => {
+    try {
+      await dispatch(updateTask({ id: taskId, data: { status } })).unwrap();
+      toast.success('Task status updated');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to move task');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -154,10 +167,29 @@ export default function Tasks() {
           <h1 className="text-2xl font-bold text-neutral-900">Tasks</h1>
           <p className="mt-1 text-sm text-neutral-500">Manage and organize your work</p>
         </div>
-        <Link to="/tasks/new" className="btn-primary">
-          <PlusIcon className="w-5 h-5" />
-          New Task
-        </Link>
+        <div className="flex items-center gap-3">
+          <div className="btn-group" role="group" aria-label="Task view mode">
+            {[
+              { id: 'list', label: 'List' },
+              { id: 'kanban', label: 'Kanban' },
+              { id: 'calendar', label: 'Calendar' }
+            ].map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                aria-pressed={viewMode === mode.id}
+                onClick={() => setViewMode(mode.id)}
+                className={`btn btn-sm ${viewMode === mode.id ? 'bg-primary-600 text-white' : 'bg-white text-neutral-700 hover:bg-neutral-50'}`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+          <Link to="/tasks/new" className="btn-primary">
+            <PlusIcon className="w-5 h-5" />
+            New Task
+          </Link>
+        </div>
       </header>
 
       <section className="card" aria-label="Task filters and search">
@@ -317,11 +349,17 @@ export default function Tasks() {
                 Showing {Math.min((pagination.page - 1) * pagination.limit + 1, pagination.total)} to{' '}
                 {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} tasks
               </p>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
-                {tasks.map((task) => (
-                  <TaskCard key={task._id} task={task} />
-                ))}
-              </div>
+              {viewMode === 'kanban' ? (
+                <KanbanBoard tasks={tasks} onStatusChange={handleKanbanStatusChange} />
+              ) : viewMode === 'calendar' ? (
+                <TaskCalendar tasks={tasks} />
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
+                  {tasks.map((task) => (
+                    <TaskCard key={task._id} task={task} />
+                  ))}
+                </div>
+              )}
 
               {pagination.totalPages > 0 && (
                 <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-4 border-t border-neutral-200">

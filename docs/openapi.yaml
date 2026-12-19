@@ -330,6 +330,68 @@ paths:
           $ref: '#/components/responses/OriginForbidden'
         '404':
           description: Task not found
+  /tasks/{id}/subtasks:
+    get:
+      tags: [Tasks]
+      summary: List subtasks belonging to a task
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Subtask list }
+  /tasks/{id}/comments:
+    get:
+      tags: [Tasks]
+      summary: List comments for a task
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Comment list }
+    post:
+      tags: [Tasks]
+      summary: Add a comment to a task
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Comment created }
+  /tasks/{id}/comments/{commentId}:
+    delete:
+      tags: [Tasks]
+      summary: Delete a comment (author or workspace admin/manager)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Comment deleted }
+  /tasks/{id}/activities:
+    get:
+      tags: [Tasks]
+      summary: List activity history and audit trail for a task
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Activity log }
+  /tasks/{id}/attachments/signature:
+    post:
+      tags: [Tasks]
+      summary: Request a signed Cloudinary upload payload
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Signed upload parameters }
+        '503': { description: Cloudinary not configured }
+  /tasks/{id}/attachments:
+    post:
+      tags: [Tasks]
+      summary: Attach an uploaded HTTPS Cloudinary asset to a task
+      security: [{ cookieAuth: [] }]
+      responses:
+        '201': { description: Attachment recorded }
+  /tasks/{id}/attachments/{attachmentId}:
+    delete:
+      tags: [Tasks]
+      summary: Remove an attachment (uploader or workspace admin/manager)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Attachment removed }
   /workspaces:
     get:
       tags: [Workspaces]

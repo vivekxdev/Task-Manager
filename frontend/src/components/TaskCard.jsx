@@ -39,7 +39,12 @@ export default function TaskCard({ task }) {
   return (
     <article className="card-interactive p-5 border-l-4 border-primary-500 group">
       <div className="flex items-start justify-between mb-3">
-        <h3 className="font-semibold text-neutral-900 truncate pr-2 group-hover:text-primary-600 transition-colors">{task.title}</h3>
+        <Link
+          to={`/tasks/${task._id}`}
+          className="font-semibold text-neutral-900 truncate pr-2 group-hover:text-primary-600 transition-colors"
+        >
+          {task.title}
+        </Link>
         <div className="task-card-actions flex items-center space-x-1 flex-shrink-0">
           <Link
             to={`/tasks/${task._id}/edit`}
@@ -75,6 +80,14 @@ export default function TaskCard({ task }) {
           </span>
         </span>
       </div>
+
+      {Array.isArray(task.labels) && task.labels.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 mb-3">
+          {task.labels.slice(0, 4).map((label) => (
+            <span key={label} className="badge-outline-secondary badge-sm">#{label}</span>
+          ))}
+        </div>
+      )}
 
       {task.dueDate && (
         <div className="flex items-center text-sm mb-3">

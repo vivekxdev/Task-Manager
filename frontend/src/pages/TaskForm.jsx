@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { createTask, updateTask, fetchTask, clearCurrentTask } from '../store/taskSlice';
 import { fetchProjects } from '../store/projectSlice';
+import { fetchMembers } from '../store/workspaceSlice';
 import toast from 'react-hot-toast';
 import LoadingSpinner from '../components/LoadingSpinner';
 
@@ -25,7 +26,10 @@ const emptyFormData = {
   status: 'todo',
   priority: 'medium',
   dueDate: '',
-  project: ''
+  project: '',
+  assignee: '',
+  labelsText: '',
+  reminderAt: ''
 };
 
 export default function TaskForm() {
@@ -40,7 +44,7 @@ export default function TaskForm() {
     mutationLoading,
     mutationError
   } = useAppSelector(state => state.tasks);
-  const { activeWorkspaceId } = useAppSelector(state => state.workspaces);
+  const { activeWorkspaceId, members } = useAppSelector(state => state.workspaces);
   const { projects } = useAppSelector(state => state.projects);
 
   const [formData, setFormData] = useState(emptyFormData);
@@ -53,6 +57,7 @@ export default function TaskForm() {
   useEffect(() => {
     if (activeWorkspaceId) {
       dispatch(fetchProjects({ workspaceId: activeWorkspaceId }));
+      dispatch(fetchMembers(activeWorkspaceId));
     }
   }, [dispatch, activeWorkspaceId]);
 
@@ -77,7 +82,10 @@ export default function TaskForm() {
         status: taskForCurrentId.status,
         priority: taskForCurrentId.priority,
         dueDate: taskForCurrentId.dueDate ? new Date(taskForCurrentId.dueDate).toISOString().split('T')[0] : '',
-        project: taskForCurrentId.project || ''
+        project: taskForCurrentId.project || '',
+        assignee: taskForCurrentId.assignee || '',
+        labelsText: Array.isArray(taskForCurrentId.labels) ? taskForCurrentId.labels.join(', ') : '',
+        reminderAt: taskForCurrentId.reminderAt ? new Date(taskForCurrentId.reminderAt).toISOString().slice(0, 16) : ''
       });
     }
   }, [taskForCurrentId, isEditing]);
@@ -118,6 +126,25 @@ export default function TaskForm() {
       submitData.project = formData.project;
     } else if (isEditing && taskForCurrentId?.project) {
       submitData.project = null;
+    }
+    if (formData.assignee) {
+      submitData.assignee = formData.assignee;
+    } else if (isEditing && taskForCurrentId?.assignee) {
+      submitData.assignee = null;
+    }
+    if (formData.labelsText.trim()) {
+      submitData.labels = formData.labelsText
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+        .slice(0, 10);
+    } else if (isEditing && taskForCurrentId?.labels?.length) {
+      submitData.labels = [];
+    }
+    if (formData.reminderAt) {
+      submitData.reminderAt = new Date(formData.reminderAt).toISOString();
+    } else if (isEditing && taskForCurrentId?.reminderAt) {
+      submitData.reminderAt = null;
     }
 
     try {
@@ -272,6 +299,54 @@ export default function TaskForm() {
             </select>
           </div>
         )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          {members.length > 0 && (
+            <div className="form-group">
+              <label htmlFor="assignee" className="label">Assignee (Optional)</label>
+              <select
+                id="assignee"
+                name="assignee"
+                value={formData.assignee}
+                onChange={handleChange}
+                className="select"
+                disabled={mutationLoading}
+              >
+                <option value="">Unassigned</option>
+                {members.map((member) => (
+                  <option key={member.userId} value={member.userId}>{member.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="form-group">
+            <label htmlFor="reminderAt" className="label">Reminder (Optional)</label>
+            <input
+              id="reminderAt"
+              name="reminderAt"
+              type="datetime-local"
+              value={formData.reminderAt}
+              onChange={handleChange}
+              className="input"
+              disabled={mutationLoading}
+            />
+          </div>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="labelsText" className="label">Labels (Optional, comma-separated)</label>
+          <input
+            id="labelsText"
+            name="labelsText"
+            type="text"
+            value={formData.labelsText}
+            onChange={handleChange}
+            placeholder="backend, bug, q1"
+            className="input"
+            disabled={mutationLoading}
+          />
+        </div>
 
         {mutationError && <p className="form-error" role="alert">{mutationError}</p>}
 

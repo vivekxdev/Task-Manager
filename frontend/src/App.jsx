@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Tasks from './pages/Tasks';
+import TaskDetails from './pages/TaskDetails';
 import TaskForm from './pages/TaskForm';
 import Profile from './pages/Profile';
 import Workspaces from './pages/Workspaces';
@@ -90,6 +91,7 @@ function App() {
           <Route path="/invitations" element={<Invitations />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/tasks/new" element={<TaskForm />} />
+          <Route path="/tasks/:id" element={<TaskDetails />} />
           <Route path="/tasks/:id/edit" element={<TaskForm />} />
           <Route path="/profile" element={<Profile />} />
         </Route>

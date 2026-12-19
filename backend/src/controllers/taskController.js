@@ -3,6 +3,7 @@ import Task from '../models/Task.js';
 import Project from '../models/Project.js';
 import Workspace from '../models/Workspace.js';
 import WorkspaceMembership from '../models/WorkspaceMembership.js';
+import { logTaskActivity } from '../services/activityService.js';
 import {
   DEFAULT_TASK_LIMIT,
   DEFAULT_TASK_PAGE,
@@ -13,13 +14,13 @@ import {
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const getMembership = async (workspaceId, userId) => {
+export const getMembership = async (workspaceId, userId) => {
   const workspace = await Workspace.findOne({ _id: workspaceId, isArchived: false }).select('_id');
   if (!workspace) return null;
   return WorkspaceMembership.findOne({ workspace: workspaceId, user: userId }).select('role workspace');
 };
 
-const findAuthorizedTask = async (taskId, userId, { requireDeletePermission = false } = {}) => {
+export const findAuthorizedTask = async (taskId, userId, { requireDeletePermission = false } = {}) => {
   const task = await Task.findById(taskId);
   if (!task) {
     return { status: 404, message: 'Task not found' };
@@ -86,6 +87,8 @@ export const getTasks = async (req, res, next) => {
       overdue,
       workspace,
       project,
+      assignee,
+      label,
       sortBy,
       sortOrder,
       page = DEFAULT_TASK_PAGE,
@@ -136,6 +139,14 @@ export const getTasks = async (req, res, next) => {
 
     if (priority) {
       query.priority = priority;
+    }
+
+    if (assignee) {
+      query.assignee = assignee;
+    }
+
+    if (label) {
+      query.labels = label.trim().toLowerCase();
     }
 
     if (overdue === 'true') {
@@ -241,7 +252,75 @@ export const createTask = async (req, res, next) => {
       project: resolved.project ?? null
     };
 
+    if (Array.isArray(taskData.labels)) {
+      taskData.labels = [...new Set(taskData.labels.map((l) => l.trim().toLowerCase()).filter(Boolean))];
+    }
+
+    if (taskData.assignee && taskData.workspace) {
+      const assigneeMember = await WorkspaceMembership.findOne({
+        workspace: taskData.workspace,
+        user: taskData.assignee
+      });
+      if (!assigneeMember) {
+        return res.status(400).json({
+          success: false,
+          message: 'Validation failed',
+          errors: [{ field: 'body.assignee', message: 'Assignee must belong to this workspace' }]
+        });
+      }
+    } else if (taskData.assignee && taskData.assignee !== req.user.id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Validation failed',
+        errors: [{ field: 'body.assignee', message: 'Cannot assign personal task to another user' }]
+      });
+    }
+
+    if (taskData.parentTask) {
+      const parent = await Task.findById(taskData.parentTask).select('_id workspace user');
+      if (!parent) {
+        return res.status(404).json({ success: false, message: 'Parent task not found' });
+      }
+      const sameScope = taskData.workspace
+        ? parent.workspace?.toString() === taskData.workspace.toString()
+        : parent.user.toString() === req.user.id;
+      if (!sameScope) {
+        return res.status(404).json({ success: false, message: 'Parent task not found' });
+      }
+    }
+
+    if (Array.isArray(taskData.dependencies) && taskData.dependencies.length > 0) {
+      const uniqueDeps = [...new Set(taskData.dependencies.map(String))];
+      const deps = await Task.find({ _id: { $in: uniqueDeps } }).select('_id workspace user');
+      if (deps.length !== uniqueDeps.length) {
+        return res.status(400).json({
+          success: false,
+          message: 'Validation failed',
+          errors: [{ field: 'body.dependencies', message: 'One or more dependency tasks were not found' }]
+        });
+      }
+      const allValidScope = deps.every((d) => (
+        taskData.workspace
+          ? d.workspace?.toString() === taskData.workspace.toString()
+          : d.user.toString() === req.user.id
+      ));
+      if (!allValidScope) {
+        return res.status(400).json({
+          success: false,
+          message: 'Validation failed',
+          errors: [{ field: 'body.dependencies', message: 'Dependencies must belong to the same workspace' }]
+        });
+      }
+      taskData.dependencies = uniqueDeps;
+    }
+
     const task = await Task.create(taskData);
+    await logTaskActivity({
+      task,
+      actorId: req.user._id,
+      action: 'created',
+      details: `Created task "${task.title}"`
+    });
     return res.status(201).json({ success: true, data: task });
   } catch (error) {
     return next(error);
@@ -280,11 +359,126 @@ export const updateTask = async (req, res, next) => {
       }
     }
 
+    const effectiveWorkspace = payload.workspace !== undefined ? payload.workspace : result.task.workspace;
+
+    if (Array.isArray(payload.labels)) {
+      payload.labels = [...new Set(payload.labels.map((l) => l.trim().toLowerCase()).filter(Boolean))];
+    }
+
+    if (payload.assignee) {
+      if (effectiveWorkspace) {
+        const assigneeMember = await WorkspaceMembership.findOne({
+          workspace: effectiveWorkspace,
+          user: payload.assignee
+        });
+        if (!assigneeMember) {
+          return res.status(400).json({
+            success: false,
+            message: 'Validation failed',
+            errors: [{ field: 'body.assignee', message: 'Assignee must belong to this workspace' }]
+          });
+        }
+      } else if (payload.assignee !== req.user.id) {
+        return res.status(400).json({
+          success: false,
+          message: 'Validation failed',
+          errors: [{ field: 'body.assignee', message: 'Cannot assign personal task to another user' }]
+        });
+      }
+    }
+
+    if (payload.parentTask) {
+      if (payload.parentTask.toString() === result.task._id.toString()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Validation failed',
+          errors: [{ field: 'body.parentTask', message: 'Task cannot be its own parent' }]
+        });
+      }
+      const parent = await Task.findById(payload.parentTask).select('_id workspace user');
+      const sameScope = parent && (
+        effectiveWorkspace
+          ? parent.workspace?.toString() === effectiveWorkspace.toString()
+          : parent.user.toString() === req.user.id
+      );
+      if (!sameScope) {
+        return res.status(404).json({ success: false, message: 'Parent task not found' });
+      }
+    }
+
+    if (Array.isArray(payload.dependencies)) {
+      const uniqueDeps = [...new Set(payload.dependencies.map(String))];
+      if (uniqueDeps.includes(result.task._id.toString())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Validation failed',
+          errors: [{ field: 'body.dependencies', message: 'Task cannot depend on itself' }]
+        });
+      }
+      if (uniqueDeps.length > 0) {
+        const deps = await Task.find({ _id: { $in: uniqueDeps } }).select('_id workspace user');
+        const allValidScope = deps.length === uniqueDeps.length && deps.every((d) => (
+          effectiveWorkspace
+            ? d.workspace?.toString() === effectiveWorkspace.toString()
+            : d.user.toString() === req.user.id
+        ));
+        if (!allValidScope) {
+          return res.status(400).json({
+            success: false,
+            message: 'Validation failed',
+            errors: [{ field: 'body.dependencies', message: 'Dependencies must exist in the same workspace' }]
+          });
+        }
+      }
+      payload.dependencies = uniqueDeps;
+    }
+
+    const previousStatus = result.task.status;
+    const previousPriority = result.task.priority;
+    const previousAssignee = result.task.assignee?.toString() || null;
+
     const task = await Task.findByIdAndUpdate(
       result.task._id,
       payload,
       { new: true, runValidators: true }
     );
+
+    if (payload.status && payload.status !== previousStatus) {
+      await logTaskActivity({
+        task,
+        actorId: req.user._id,
+        action: 'status_changed',
+        details: `Status changed from ${previousStatus} to ${payload.status}`
+      });
+    } else if (payload.priority && payload.priority !== previousPriority) {
+      await logTaskActivity({
+        task,
+        actorId: req.user._id,
+        action: 'priority_changed',
+        details: `Priority changed from ${previousPriority} to ${payload.priority}`
+      });
+    } else if (payload.assignee !== undefined && (payload.assignee || null) !== previousAssignee) {
+      await logTaskActivity({
+        task,
+        actorId: req.user._id,
+        action: 'assigned',
+        details: payload.assignee ? `Task assigned` : `Task unassigned`
+      });
+    } else if (payload.dependencies !== undefined) {
+      await logTaskActivity({
+        task,
+        actorId: req.user._id,
+        action: 'dependency_updated',
+        details: `Updated dependencies (${task.dependencies.length})`
+      });
+    } else {
+      await logTaskActivity({
+        task,
+        actorId: req.user._id,
+        action: 'updated',
+        details: `Updated task details`
+      });
+    }
 
     return res.status(200).json({ success: true, data: task });
   } catch (error) {
