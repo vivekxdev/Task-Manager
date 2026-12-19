@@ -1,6 +1,6 @@
-# MERN Task Management System
+# TaskFlow Pro
 
-A full-stack task management application built with the MERN stack (MongoDB, Express, React, Node.js) featuring JWT authentication, task CRUD operations, search, filtering, sorting, and pagination.
+A full-stack task management application built with the MERN stack (MongoDB, Express, React, Node.js) featuring HTTP-only cookie JWT authentication, task CRUD operations, search, filtering (`pending`, `overdue`, `priority`), sorting, pagination, and a dashboard overview.
 
 ## Features
 
@@ -142,20 +142,37 @@ already sets `VITE_API_URL`, point it at `http://localhost:5000/api` or unset
 it to use Vite's local `/api` proxy. Avoid pointing local development at the
 production API.
 
-## Running Tests
+## Running Tests & Quality Checks
 
 The backend tests use an isolated in-memory MongoDB instance and test-only JWT
-settings; they do not connect to either `.env` database. Run each suite from
-its application directory. The first backend run downloads the pinned MongoDB
-7.0.14 test binary to the operating system temporary directory.
+settings; they do not connect to either `.env` database. Run checks from each
+application directory (or with `npm --prefix backend` / `npm --prefix frontend`).
+The first backend run downloads the pinned MongoDB 7.0.14 test binary to the
+operating system temporary directory.
 
 ```bash
-cd backend
-npm test
+# Backend
+npm --prefix backend run lint
+npm --prefix backend run syntax-check
+npm --prefix backend run typecheck
+npm --prefix backend test
 
-cd ../frontend
-npm test
+# Frontend
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
+
+## Developer Tooling, TypeScript Preparation & API Spec
+
+- **Linting:** ESLint 9 flat config in `backend/eslint.config.js` and `frontend/eslint.config.js` (zero errors required in CI).
+- **Formatting & Editor Defaults:** `.editorconfig`, `.prettierrc.json`, and `.prettierignore` at the repository root.
+- **Gradual TypeScript Preparation:** `backend/tsconfig.json` and `frontend/tsconfig.json` enable `allowJs: true`, `noEmit: true`, and `strict: true` for future `.ts`/`.tsx` files. See [docs/TYPESCRIPT_MIGRATION.md](docs/TYPESCRIPT_MIGRATION.md).
+- **OpenAPI Spec:** Existing REST endpoints, schemas, and cookie authentication are documented in [docs/openapi.yaml](docs/openapi.yaml).
+- **CI/CD Workflows:**
+  - `.github/workflows/ci.yml` runs lint, syntax check, typecheck, tests, and production build on pushes/PRs to `main`.
+  - `.github/workflows/security-audit.yml` runs repository safety checks (no tracked `.env`, `node_modules/`, or `dist/`) and `npm audit --omit=dev --audit-level=high` on push/PR and weekly on Mondays.
 
 ## API Endpoints
 
@@ -181,7 +198,8 @@ npm test
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | search | string | Literal case-insensitive search in title/description; max 100 characters |
-| status | string | Filter by status (todo, in_progress, completed) |
+| overdue | string | Filter overdue tasks (`true` or `false`) |
+| status | string | Filter by status (`todo`, `in_progress`, `completed`, or `pending` for `todo` + `in_progress`) |
 | priority | string | Filter by priority (low, medium, high, urgent) |
 | sortBy | string | Sort field (createdAt, updatedAt, dueDate, priority, status, title) |
 | sortOrder | string | Sort order (asc, desc) |
@@ -230,6 +248,18 @@ traffic.
 | CLIENT_URLS | Comma-separated exact frontend origins allowed by CORS and CSRF checks |
 | CLIENT_URL | Backward-compatible single-origin setting when `CLIENT_URLS` is unset |
 | AUTH_COOKIE_SAME_SITE | Cookie SameSite policy (`lax` in development; `none` by default in production; use `lax` with the same-origin Vercel proxy) |
+| TRUST_PROXY | Express `trust proxy` setting (`false` in development; `1` by default in production for reverse proxies) |
+| LOGIN_RATE_LIMIT_MAX | Max `POST /api/auth/login` requests per 15-minute window per IP (default `10`) |
+| REGISTER_RATE_LIMIT_MAX | Max `POST /api/auth/register` requests per 15-minute window per IP (default `5`) |
+| API_RATE_LIMIT_MAX | Max task/session API requests per 15-minute window per IP (default `300`) |
+
+## Security Hardening
+
+- **Startup environment validation:** `backend/src/config/env.js` validates `NODE_ENV`, `PORT`, `JWT_SECRET` (required; min 32 chars and non-placeholder in production), `MONGO_URI` (required in production with `mongodb://`/`mongodb+srv://`), `JWT_EXPIRE`, `JWT_COOKIE_EXPIRE`, `CLIENT_URLS`/`CLIENT_URL`, `AUTH_COOKIE_SAME_SITE`, `TRUST_PROXY`, and rate-limit values without logging secret values.
+- **HTTP security headers:** Zero-dependency middleware sets `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `X-DNS-Prefetch-Control`, `Permissions-Policy`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Cross-Origin-Resource-Policy` (`same-site` or `cross-origin` when `SameSite=None`), and `Strict-Transport-Security` in production, while disabling `X-Powered-By`.
+- **Rate limiting:** In-memory fixed-window limiter protects login (`10/15m`), registration (`5/15m`), and task/session endpoints (`300/15m`) with `RateLimit-*` / `Retry-After` headers and JSON `429` responses. For multi-instance horizontal scaling, replace the in-memory store with a shared store such as Redis.
+- **Request & error safety:** JSON body size is capped at `100kb` (`413` when exceeded), malformed JSON returns `400`, unknown API routes return JSON `404`, unsafe query keys (`$`-prefixed, dotted, nested objects, prototype keys) return `400`, passwords are capped at `128` characters, and `5xx` responses are sanitized to `Internal server error` in production.
+- **MongoDB indexes:** `Task` defines compound indexes on `{ user, createdAt }`, `{ user, status }`, `{ user, priority }`, and `{ user, dueDate }`.
 
 ### Frontend
 | Variable | Description |

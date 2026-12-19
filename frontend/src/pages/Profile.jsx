@@ -14,7 +14,7 @@ export default function Profile() {
       try {
         await dispatch(logout()).unwrap();
         toast.success('Logged out successfully');
-      } catch (error) {
+      } catch {
         toast.error('Failed to logout');
       }
     }

@@ -18,12 +18,6 @@ const priorityBadgeMap = {
   urgent: 'badge-urgent',
 };
 
-const statusIconMap = {
-  todo: '●',
-  in_progress: '◐',
-  completed: '✓',
-};
-
 export default function TaskCard({ task }) {
   const dispatch = useAppDispatch();
 
