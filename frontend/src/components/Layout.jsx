@@ -11,7 +11,8 @@ import {
   UserGroupIcon,
   EnvelopeIcon,
   BuildingOffice2Icon,
-  BellIcon
+  BellIcon,
+  SparklesIcon
 } from '@heroicons/react/24/outline';
 import { useState, useRef, useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
@@ -92,6 +93,7 @@ export default function Layout() {
     { name: 'Tasks', href: '/tasks', icon: ClipboardDocumentListIcon },
     { name: 'Team', href: '/team', icon: UserGroupIcon },
     { name: 'Invitations', href: '/invitations', icon: EnvelopeIcon, badge: myInvitations.length },
+    { name: 'AI', href: '/ai', icon: SparklesIcon },
     { name: 'Profile', href: '/profile', icon: UserCircleIcon }
   ];
 
