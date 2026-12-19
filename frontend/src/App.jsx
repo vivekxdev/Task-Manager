@@ -12,14 +12,14 @@ import Profile from './pages/Profile';
 import LoadingSpinner from './components/LoadingSpinner';
 
 function PrivateRoute({ children }) {
-  const { isAuthenticated, sessionStatus } = useAppSelector(state => state.auth);
+  const { isAuthenticated, sessionStatus, error } = useAppSelector(state => state.auth);
   const dispatch = useAppDispatch();
 
   if (sessionStatus === 'checking') {
     return <LoadingSpinner />;
   }
   if (sessionStatus === 'unavailable') {
-    return <SessionUnavailable onRetry={() => {
+    return <SessionUnavailable error={error} onRetry={() => {
       dispatch(resetSessionCheck());
       dispatch(getMe());
     }} />;
@@ -38,10 +38,11 @@ function PublicRoute({ children }) {
   return isAuthenticated ? <Navigate to="/dashboard" /> : children;
 }
 
-function SessionUnavailable({ onRetry }) {
+function SessionUnavailable({ error, onRetry }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
       <p role="alert">Unable to verify your session because the server is unavailable.</p>
+      {error && <p className="text-sm text-neutral-600">{error}</p>}
       <button className="btn-primary" onClick={onRetry}>Retry</button>
     </div>
   );
