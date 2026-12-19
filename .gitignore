@@ -6,8 +6,13 @@
 # Dependencies
 node_modules/
 
-# Build files
+# Build & test artifacts
 dist/
+coverage/
 
 # Logs
 *.log
+
+# OS files
+.DS_Store
+Thumbs.db
