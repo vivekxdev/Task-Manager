@@ -179,7 +179,7 @@ All checks were run read-only without modifying application code.
 | Frontend tests (`npm --prefix frontend test`) | **PASS** | `Test Files: 1 passed (1)`, `Tests: 31 passed (31)` in `16.19s` (2 React Router v7 future-flag warnings). |
 | Frontend production build (`npm --prefix frontend run build`) | **PASS** | `770 modules transformed`, built in `8.68s` (`dist/index.html` 0.46 kB, `dist/assets/index-DPAy2WpV.css` 51.55 kB, `dist/assets/index-k0XuVDf0.js` 350.89 kB). |
 | YAML validation (`ci.yml`, `security-audit.yml`, `openapi.yaml`) | **PASS** | Parsed cleanly via `js-yaml`. |
-| `npm audit --omit=dev --audit-level=high` | **FINDINGS** | Backend: 6 prod vulnerabilities (2 moderate, 1 high, 3 critical — e.g. `qs`, `semver`). Frontend: 3 prod vulnerabilities (1 moderate, 2 high — incl. `react-router`/`react-router-dom` v6→v7 breaking fix). Left un-bumped to preserve P0 stability; flagged for dedicated dependency-upgrade PR. |
+| `npm audit --omit=dev --audit-level=high` | **PARTIALLY RESOLVED** | **Fixed (non-breaking):** backend `express` (`4.22.2` → `4.22.3`), `qs` (`6.15.3` → `6.16.3`), `body-parser` (`1.20.6` → `1.20.9`), `proxy-addr` (`2.0.7` → `2.0.8`), `semver` (`7.8.5` → `7.8.6`), `mongoose` (`8.24.4` → `8.24.15`); frontend `follow-redirects` (`1.16.0` → `1.16.3`). **Remaining (breaking major upgrades, deferred):** backend `mongodb` `6.20.0` (requires `mongoose@9.13.6`, major), frontend `react-router` / `react-router-dom` `6.30.6` (requires `react-router-dom@7.18.8`, major). |
 | `git diff --check` | **PASS** | Exit code `0`. |
 | Live MongoDB / Render / Vercel runtime | **NOT TESTED** | Backend tests use in-memory MongoDB only. |
 
