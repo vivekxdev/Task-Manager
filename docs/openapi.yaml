@@ -18,6 +18,9 @@ tags:
   - name: Workspaces
   - name: Invitations
   - name: Projects
+  - name: Notifications
+  - name: AI
+  - name: Analytics
 paths:
   /health:
     get:
@@ -561,6 +564,113 @@ paths:
       security: [{ cookieAuth: [] }]
       responses:
         '200': { description: Project archived }
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications and unread count
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: unreadOnly, in: query, schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200': { description: Notification list }
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all caller notifications as read
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Marked all read }
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark single notification as read
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Marked read }
+  /notifications/preferences:
+    get:
+      tags: [Notifications]
+      summary: Get notification preferences
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Preferences }
+    put:
+      tags: [Notifications]
+      summary: Update notification preferences
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Updated preferences }
+  /ai/status:
+    get:
+      tags: [AI]
+      summary: Check whether an external AI provider is configured
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: AI provider status }
+  /ai/productivity-insights:
+    get:
+      tags: [AI]
+      summary: Get data-driven productivity insights from MongoDB
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Productivity insights }
+  /ai/project-summary/{projectId}:
+    get:
+      tags: [AI]
+      summary: Get real project progress summary
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Project summary }
+  /ai/generate-description:
+    post:
+      tags: [AI]
+      summary: Generate task description suggestion (requires confirmation to save)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Suggestion generated }
+        '503': { description: AI provider not configured }
+  /ai/breakdown-project:
+    post:
+      tags: [AI]
+      summary: Break a project goal into suggested tasks (requires confirmation)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Task breakdown suggestions }
+        '503': { description: AI provider not configured }
+  /ai/generate-subtasks:
+    post:
+      tags: [AI]
+      summary: Generate subtask suggestions
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Subtask suggestions }
+        '503': { description: AI provider not configured }
+  /ai/suggest-priority-deadline:
+    post:
+      tags: [AI]
+      summary: Suggest task priority and deadline
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Priority and deadline suggestion }
+        '503': { description: AI provider not configured }
+  /ai/improve-task:
+    post:
+      tags: [AI]
+      summary: Suggest clearer task title and description
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Improved task suggestion }
+        '503': { description: AI provider not configured }
+  /analytics/overview:
+    get:
+      tags: [Analytics]
+      summary: Get aggregated status, priority, project progress, workload, overdue report and 7-day trend
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: workspace, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Analytics overview }
+        '404': { description: Workspace not found or non-member }
 components:
   securitySchemes:
     cookieAuth:

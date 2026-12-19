@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: taskflow-pro-backend
+    env: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRE
+        value: 1d
+      - key: JWT_COOKIE_EXPIRE
+        value: 1
+      - key: CLIENT_URLS
+        sync: false
+      - key: AUTH_COOKIE_SAME_SITE
+        value: lax
+      - key: TRUST_PROXY
+        value: 1
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: AI_PROVIDER
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        sync: false

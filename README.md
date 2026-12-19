@@ -242,7 +242,7 @@ traffic.
 | NODE_ENV | Environment (development/production) |
 | PORT | Server port |
 | MONGO_URI | MongoDB connection string |
-| JWT_SECRET | JWT signing secret |
+| JWT_SECRET | JWT signing secret (min 32 chars in production) |
 | JWT_EXPIRE | JWT expiration time; defaults to `1d` |
 | JWT_COOKIE_EXPIRE | Optional cookie lifetime upper bound in days |
 | CLIENT_URLS | Comma-separated exact frontend origins allowed by CORS and CSRF checks |
@@ -252,6 +252,20 @@ traffic.
 | LOGIN_RATE_LIMIT_MAX | Max `POST /api/auth/login` requests per 15-minute window per IP (default `10`) |
 | REGISTER_RATE_LIMIT_MAX | Max `POST /api/auth/register` requests per 15-minute window per IP (default `5`) |
 | API_RATE_LIMIT_MAX | Max task/session API requests per 15-minute window per IP (default `300`) |
+| CLOUDINARY_CLOUD_NAME | Optional Cloudinary cloud name for task file attachments |
+| CLOUDINARY_API_KEY | Optional Cloudinary API key |
+| CLOUDINARY_API_SECRET | Optional Cloudinary API secret (never exposed to frontend) |
+| AI_PROVIDER | Optional AI provider (`openai` or `gemini`) |
+| AI_API_KEY | Optional AI provider API key (never exposed to frontend) |
+| AI_MODEL | Optional AI model name (`gpt-4o-mini` / `gemini-2.0-flash` defaults) |
+| AI_BASE_URL | Optional custom base URL for OpenAI/Gemini-compatible APIs |
+
+## Docker & Full-Stack Deployment
+
+- **Local Docker stack:** set `JWT_SECRET` in your shell or `.env`, then run `docker compose up --build` (serves MongoDB 7, Express backend on `:5000`, and Nginx-proxied React frontend on `:8080`).
+- **Render backend blueprint:** `render.yaml` configures `taskflow-pro-backend` with `/api/health` checks and `sync: false` placeholders for secrets.
+- **Vercel frontend:** `frontend/vercel.json` proxies `/api/*` to the deployed backend and handles SPA routing.
+- **P1 data migration:** Run `node backend/src/scripts/migrateP1.js` once against an existing production database (idempotent; also executes lazily per user on `GET /api/workspaces`).
 
 ## Security Hardening
 

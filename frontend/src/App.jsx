@@ -17,6 +17,8 @@ import Team from './pages/Team';
 import Invitations from './pages/Invitations';
 import Notifications from './pages/Notifications';
 import AiAssistant from './pages/AiAssistant';
+import Analytics from './pages/Analytics';
+import Settings from './pages/Settings';
 import LoadingSpinner from './components/LoadingSpinner';
 
 function PrivateRoute({ children }) {
@@ -93,6 +95,8 @@ function App() {
           <Route path="/invitations" element={<Invitations />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/ai" element={<AiAssistant />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/tasks/new" element={<TaskForm />} />
           <Route path="/tasks/:id" element={<TaskDetails />} />

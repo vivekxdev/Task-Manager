@@ -12,7 +12,9 @@ import {
   EnvelopeIcon,
   BuildingOffice2Icon,
   BellIcon,
-  SparklesIcon
+  SparklesIcon,
+  ChartBarIcon,
+  Cog6ToothIcon
 } from '@heroicons/react/24/outline';
 import { useState, useRef, useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
@@ -94,7 +96,7 @@ export default function Layout() {
     { name: 'Team', href: '/team', icon: UserGroupIcon },
     { name: 'Invitations', href: '/invitations', icon: EnvelopeIcon, badge: myInvitations.length },
     { name: 'AI', href: '/ai', icon: SparklesIcon },
-    { name: 'Profile', href: '/profile', icon: UserCircleIcon }
+    { name: 'Analytics', href: '/analytics', icon: ChartBarIcon }
   ];
 
   // Close user menu when clicking outside
@@ -236,6 +238,15 @@ export default function Layout() {
                       >
                         <BuildingOffice2Icon className="w-4 h-4" aria-hidden="true" />
                         Workspaces
+                      </NavLink>
+                      <NavLink
+                        to="/settings"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="dropdown-item"
+                        role="menuitem"
+                      >
+                        <Cog6ToothIcon className="w-4 h-4" aria-hidden="true" />
+                        Settings
                       </NavLink>
                       <NavLink
                         to="/profile"
