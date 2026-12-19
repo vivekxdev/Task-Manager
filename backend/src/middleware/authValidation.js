@@ -37,8 +37,8 @@ export const validateRegistration = [
     .isString()
     .withMessage('Password must be a string')
     .bail()
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters'),
+    .isLength({ min: 6, max: 128 })
+    .withMessage('Password must be between 6 and 128 characters'),
   sendValidationErrors
 ];
 
@@ -55,6 +55,9 @@ export const validateLogin = [
     .withMessage('Password must be a string')
     .bail()
     .notEmpty()
-    .withMessage('Password is required'),
+    .withMessage('Password is required')
+    .bail()
+    .isLength({ max: 128 })
+    .withMessage('Password cannot exceed 128 characters'),
   sendValidationErrors
 ];

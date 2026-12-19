@@ -3,11 +3,16 @@ import { register, login, logout, getMe } from '../controllers/authController.js
 import { protect } from '../middleware/auth.js';
 import { validateLogin, validateRegistration } from '../middleware/authValidation.js';
 
-const router = express.Router();
+export const createAuthRoutes = ({ loginLimiter, registerLimiter, apiLimiter } = {}) => {
+  const router = express.Router();
+  const apply = (limiter) => (limiter ? [limiter] : []);
 
-router.post('/register', validateRegistration, register);
-router.post('/login', validateLogin, login);
-router.post('/logout', logout);
-router.get('/me', protect, getMe);
+  router.post('/register', ...apply(registerLimiter), validateRegistration, register);
+  router.post('/login', ...apply(loginLimiter), validateLogin, login);
+  router.post('/logout', ...apply(apiLimiter), logout);
+  router.get('/me', ...apply(apiLimiter), protect, getMe);
 
-export default router;
+  return router;
+};
+
+export default createAuthRoutes();

@@ -54,6 +54,40 @@ const dueDateField = body('dueDate')
   .isISO8601({ strict: true, strictSeparator: true })
   .withMessage('dueDate must be a valid ISO-8601 date');
 
+const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const hasUnsafeQueryEntry = (obj) => {
+  if (!obj || typeof obj !== 'object') {
+    return false;
+  }
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (
+      key.startsWith('$') ||
+      key.includes('.') ||
+      UNSAFE_QUERY_KEYS.has(key) ||
+      (value !== null && typeof value === 'object' && !Array.isArray(value)) ||
+      (Array.isArray(value) && value.some((item) => item !== null && typeof item === 'object'))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+export const rejectUnsafeQueryKeys = (req, res, next) => {
+  if (hasUnsafeQueryEntry(req.query)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      errors: [{ field: 'query', message: 'Unsupported query parameter format' }]
+    });
+  }
+
+  return next();
+};
+
 export const validateRequest = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {

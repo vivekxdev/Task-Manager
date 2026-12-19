@@ -4,27 +4,47 @@ import cookieParser from 'cookie-parser';
 
 import errorHandler from './middleware/errorHandler.js';
 import { getAllowedOrigins } from './config/security.js';
+import { parseTrustProxy } from './config/env.js';
 import { createRequestOriginProtection } from './middleware/requestOrigin.js';
-import authRoutes from './routes/authRoutes.js';
+import { createSecurityHeaders } from './middleware/securityHeaders.js';
+import { createRateLimiter, getDefaultRateLimitConfig } from './middleware/rateLimit.js';
+import { rejectUnsafeQueryKeys } from './middleware/taskValidation.js';
+import { createAuthRoutes } from './routes/authRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
 
-export const createApp = () => {
+export const createApp = ({ rateLimits } = {}) => {
   const app = express();
   const allowedOrigins = getAllowedOrigins();
+  const resolvedLimits = rateLimits || getDefaultRateLimitConfig();
+  const loginLimiter = createRateLimiter(resolvedLimits.login);
+  const registerLimiter = createRateLimiter(resolvedLimits.register);
+  const apiLimiter = createRateLimiter(resolvedLimits.api);
 
-  app.use(express.json());
+  app.disable('x-powered-by');
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY, process.env.NODE_ENV));
+
+  app.use(createSecurityHeaders());
+  app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   app.use(createRequestOriginProtection(allowedOrigins));
   app.use(cors({
     origin: allowedOrigins,
     credentials: true
   }));
+  app.use(rejectUnsafeQueryKeys);
 
-  app.use('/api/auth', authRoutes);
-  app.use('/api/tasks', taskRoutes);
+  app.use('/api/auth', createAuthRoutes({ loginLimiter, registerLimiter, apiLimiter }));
+  app.use('/api/tasks', apiLimiter, taskRoutes);
 
   app.get('/api/health', (req, res) => {
     res.json({ success: true, message: 'Server is running' });
+  });
+
+  app.use((req, res) => {
+    res.status(404).json({
+      success: false,
+      message: 'Route not found'
+    });
   });
 
   app.use(errorHandler);

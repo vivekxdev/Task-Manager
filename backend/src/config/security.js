@@ -1,8 +1,8 @@
-export const getAllowedOrigins = () => {
-  const configuredOrigins = process.env.CLIENT_URLS || process.env.CLIENT_URL;
+export const getAllowedOrigins = (env = process.env) => {
+  const configuredOrigins = env.CLIENT_URLS || env.CLIENT_URL;
   const originValues = configuredOrigins
     ? configuredOrigins.split(',')
-    : process.env.NODE_ENV === 'production'
+    : env.NODE_ENV === 'production'
       ? []
       : ['http://localhost:5173'];
 
@@ -27,10 +27,10 @@ export const getAllowedOrigins = () => {
   }))];
 };
 
-export const getAuthCookieOptions = () => {
-  const isProduction = process.env.NODE_ENV === 'production';
+export const getAuthCookieOptions = (env = process.env) => {
+  const isProduction = env.NODE_ENV === 'production';
   const defaultSameSite = isProduction ? 'none' : 'lax';
-  const sameSite = (process.env.AUTH_COOKIE_SAME_SITE || defaultSameSite).toLowerCase();
+  const sameSite = (env.AUTH_COOKIE_SAME_SITE || defaultSameSite).toLowerCase();
 
   if (!['lax', 'strict', 'none'].includes(sameSite)) {
     throw new Error('AUTH_COOKIE_SAME_SITE must be lax, strict, or none');

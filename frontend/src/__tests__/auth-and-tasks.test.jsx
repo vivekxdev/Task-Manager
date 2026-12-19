@@ -927,4 +927,51 @@ describe('task UI', () => {
     expect(mobileDashboardLink?.querySelector('svg')?.getAttribute('class')).toContain('text-primary-600');
     expect(mobileDashboardLink?.querySelector('svg')?.getAttribute('class')).not.toContain('=>');
   });
+
+  it('displays user-friendly 429 rate-limit messages on login and task list failures', async () => {
+    const user = userEvent.setup();
+    api.post.mockRejectedValueOnce({
+      response: {
+        status: 429,
+        data: { message: 'Too many login attempts. Please wait a few minutes and try again.' }
+      }
+    });
+
+    const { unmount } = renderWithProviders(<Login />, { route: '/login' });
+    await user.type(screen.getByLabelText('Email address'), testUser.email);
+    await user.type(screen.getByLabelText('Password'), 'secure-password');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many login attempts');
+    unmount();
+
+    api.get.mockRejectedValueOnce({
+      response: {
+        status: 429,
+        data: { message: 'Too many requests. Please slow down and try again shortly.' }
+      }
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/tasks" element={<Tasks />} />
+      </Routes>,
+      { route: '/tasks' }
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests');
+    expect(screen.queryByText('No tasks found')).not.toBeInTheDocument();
+  });
+
+  it('displays diagnostic message on SessionUnavailable for non-401 session errors', async () => {
+    api.get.mockRejectedValueOnce({
+      response: { status: 404, data: { message: 'Route not found' } }
+    });
+
+    renderWithProviders(<App />, { route: '/dashboard' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to verify your session');
+    expect(screen.getByText('Route not found')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
 });
