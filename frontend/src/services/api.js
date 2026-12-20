@@ -1,7 +1,32 @@
 import axios from 'axios';
 
+export const normalizeApiBaseUrl = (rawUrl) => {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim().replace(/\/+$/, '') : '';
+  if (!trimmed || trimmed === '/') {
+    return '/api';
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    const collapsed = trimmed.replace(/(\/api){2,}$/, '/api');
+    return collapsed.endsWith('/api') ? collapsed : `${collapsed}/api`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    if (!cleanPath) {
+      parsed.pathname = '/api';
+    } else if (cleanPath.endsWith('/api')) {
+      parsed.pathname = cleanPath.replace(/(\/api){2,}$/, '/api');
+    } else {
+      parsed.pathname = `${cleanPath}/api`;
+    }
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+  }
+};
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: normalizeApiBaseUrl(import.meta.env.VITE_API_URL),
   headers: {
     'Content-Type': 'application/json'
   },
