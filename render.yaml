@@ -3,12 +3,14 @@ services:
     name: taskflow-pro-backend
     env: node
     rootDir: backend
-    buildCommand: npm ci
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: '22'
       - key: MONGO_URI
         sync: false
       - key: JWT_SECRET
@@ -20,9 +22,29 @@ services:
       - key: CLIENT_URLS
         sync: false
       - key: AUTH_COOKIE_SAME_SITE
-        value: lax
+        value: none
       - key: TRUST_PROXY
         value: 1
+      - key: LOGIN_RATE_LIMIT_MAX
+        value: 10
+      - key: REGISTER_RATE_LIMIT_MAX
+        value: 5
+      - key: FORGOT_PASSWORD_RATE_LIMIT_MAX
+        value: 5
+      - key: RESET_PASSWORD_RATE_LIMIT_MAX
+        value: 10
+      - key: API_RATE_LIMIT_MAX
+        value: 300
+      - key: PASSWORD_RESET_TOKEN_MINUTES
+        value: 20
+      - key: APP_URL
+        sync: false
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY
@@ -34,4 +56,6 @@ services:
       - key: AI_API_KEY
         sync: false
       - key: AI_MODEL
+        sync: false
+      - key: AI_BASE_URL
         sync: false
